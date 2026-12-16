@@ -23,7 +23,9 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { toast } from "@/hooks/useToast";
 import { notifyOrderUpdated } from "@/hooks/useNotification";
-import { OrderItem, processOrder } from "@/lib/actions/orders";
+import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
+import { estimateItems } from "@/lib/customerNotice";
+import { type OrderItem, processOrder, sendEstimate } from "@/lib/actions/orders";
 import { getEmployees } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
 import { calculateCommission } from "@/lib/payroll/calculations";
@@ -36,6 +38,7 @@ interface ProcessOrderDialogProps {
     id: string;
     custName: string;
     vehicle: string;
+    items?: unknown;
   };
   onSuccess?: () => void;
 }
@@ -63,9 +66,10 @@ export function ProcessOrderDialog({
 }: ProcessOrderDialogProps) {
   const [loading, setLoading] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [items, setItems] = useState<OrderItem[]>([
-    { name: "Jasa Servis", qty: 1, price: 0, type: "service" },
-  ]);
+  const [items, setItems] = useState<OrderItem[]>(() => {
+    const saved = estimateItems.safeParse(order.items);
+    return saved.success ? saved.data : [{ name: "Jasa Servis", qty: 1, price: 0, type: "service" }];
+  });
   
   // Lead Mechanic for Kanban display
   const [selectedLeadId, setSelectedLeadId] = useState("");
@@ -262,6 +266,31 @@ export function ProcessOrderDialog({
     setShowConfirmation(true);
   }
 
+  async function handleSendEstimate() {
+    setLoading(true);
+    try {
+      const result = await sendEstimate({
+        orderId: order.id,
+        items: items.map((item) => ({ ...item, qty: Number(item.qty), price: Number(item.price) })),
+      });
+      if (!result.success) {
+        toast({ variant: "destructive", title: "Estimasi gagal", description: result.error });
+        return;
+      }
+      toast({
+        title: "Estimasi tersimpan. Tunggu persetujuan pelanggan.",
+        description: <CustomerNoticeResult notice={result.notice} />,
+        duration: 20000,
+      });
+      onOpenChange(false);
+      onSuccess?.();
+    } catch {
+      toast({ variant: "destructive", title: "Periksa status estimasi dan koneksi." });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // Actual submit after confirmation
   async function handleConfirmedSubmit() {
     setLoading(true);
@@ -287,7 +316,8 @@ export function ProcessOrderDialog({
       if (result.success) {
         toast({
           title: "Order Diproses!",
-          description: "Estimasi & Alokasi Fee tersimpan.",
+          description: <CustomerNoticeResult notice={result.notice} />,
+          duration: 20000,
         });
         
         notifyOrderUpdated(order.custName, order.id, "IN_PROGRESS");
@@ -518,6 +548,9 @@ export function ProcessOrderDialog({
             >
               Batal
             </Button>
+            <Button variant="outline" onClick={handleSendEstimate} disabled={loading}>
+              Kirim Estimasi
+            </Button>
             <Button
               onClick={handleValidateAndConfirm}
               disabled={loading}
@@ -628,7 +661,7 @@ export function ProcessOrderDialog({
               className="gap-2 bg-green-600 hover:bg-green-700"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              Ya, Proses Order Ini
+              Pelanggan Setuju, Kerjakan
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -732,7 +765,7 @@ function ItemInput({
               }}
             >
               <SelectTrigger className={`w-full h-10 text-xs text-left shadow-sm ${!item.name ? "border-destructive/50" : ""}`}>
-                <SelectValue placeholder="Pilih Jasa Layanan..." />
+                <SelectValue placeholder={item.name || "Pilih Jasa Layanan..."} />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem

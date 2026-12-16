@@ -1,5 +1,24 @@
 # NopzGarage Management System
 
+## Notifikasi WhatsApp pelanggan
+
+Isi variabel server berikut, lalu mulai ulang aplikasi. Jangan masukkan token ke Git.
+
+- `WHATSAPP_API_KEY`: token perangkat WhatsApp yang terhubung ke [Fonnte](https://docs.fonnte.com/api-send-message/).
+- `WHATSAPP_API_URL`: kosongkan atau gunakan `https://api.fonnte.com/send`.
+- `WHATSAPP_GARAGE_PHONE`: nomor WhatsApp bengkel (format 628...), opsional untuk tautan persetujuan.
+
+Konfirmasi booking dan penyelesaian servis memicu pesan otomatis. Gunakan **Kirim Estimasi**
+untuk menyimpan rincian sebelum pengerjaan, tanpa memotong stok atau mencatat komisi.
+Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
+Jika langsung dikerjakan, rincian biaya tetap dikirim. Rincian yang sama tidak dikirim
+ulang otomatis setelah diterima gateway.
+
+Periksa log WHATSAPP: `accepted` berarti diterima gateway, bukan bukti diterima pelanggan.
+Jika `disabled` atau `failed`, gunakan tautan manual di notifikasi admin. Jika `unknown`
+atau `pending`, periksa riwayat gateway terlebih dahulu. Hanya HTTP 429 dicoba ulang
+otomatis satu kali. Pengiriman manual tidak dilacak oleh aplikasi.
+
 ## 📋 Deskripsi Proyek
 
 **NopzGarage Management System** adalah sistem manajemen bengkel motor berbasis web yang komprehensif dan terintegrasi. Aplikasi ini dirancang untuk mendigitalkan seluruh operasional bengkel motor "NopzGarage", mencakup manajemen order servis, inventori suku cadang, pengelolaan karyawan dan penggajian (payroll), pencatatan keuangan kas & bank terintegrasi (kasir, pengeluaran operasional & penggajian), serta portal publik untuk pelanggan melacak status servis kendaraan mereka secara real-time.

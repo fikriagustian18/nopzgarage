@@ -14,6 +14,7 @@ import {
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Toaster } from "@/components/ui/Toaster";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar, AvatarFallback } from "@/components/ui/Avatar";
@@ -75,7 +76,7 @@ export default function Page() {
   const getOrdersByColumn = (column: KanbanColumn) => {
     return orders.filter((order) => {
       if (column === "PENDING") {
-        return order.status === "PENDING";
+        return ["PENDING", "CONFIRMED", "QUEUE", "ESTIMATED"].includes(order.status);
       }
       if (column === "IN_PROGRESS") {
         return order.status === "IN_PROGRESS";
@@ -268,8 +269,10 @@ export default function Page() {
       </main>
 
       {/* Dialogs */}
+      <Toaster />
       {selectedOrder && (
         <ProcessOrderDialog
+          key={selectedOrder.id + String(processDialogOpen)}
           open={processDialogOpen}
           onOpenChange={setProcessDialogOpen}
           order={selectedOrder}

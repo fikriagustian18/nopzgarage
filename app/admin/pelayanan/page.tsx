@@ -47,6 +47,7 @@ import {
 } from "@/components/ui/Select";
 import { OrderDialog } from "@/components/dialogs/OrderDialog";
 import { DeleteConfirmDialog } from "@/components/dialogs/DeleteConfirmDialog";
+import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
 import { ProcessOrderDialog } from "@/components/dialogs/ProcessOrderDialog";
 import { PaymentDialog } from "@/components/dialogs/PaymentDialog";
 import { HistoryDialog } from "@/components/dialogs/HistoryDialog";
@@ -175,8 +176,9 @@ export default function Page() {
       const result = await confirmOrder(orderToConfirm.id);
       if (result.success) {
         toast({
-          title: "✅ Berhasil!",
-          description: "Booking berhasil dikonfirmasi ke status Menunggu Servis",
+          title: "Booking dikonfirmasi",
+          description: <CustomerNoticeResult notice={result.notice} />,
+          duration: 20000,
         });
         setConfirmDialogOpen(false);
         fetchData();
@@ -306,7 +308,7 @@ export default function Page() {
         return (
           <Badge className="bg-indigo-100 hover:bg-indigo-200 text-indigo-800 border-indigo-300 dark:bg-indigo-950/20 dark:text-indigo-400 dark:border-indigo-800/50 flex items-center w-fit gap-1 font-semibold px-2.5 py-0.5 rounded-full text-xs">
             <Clock className="h-3 w-3" />
-            Menunggu Antrean
+            {order.status === "ESTIMATED" ? "Menunggu Persetujuan" : "Menunggu Antrean"}
           </Badge>
         );
       case "IN_PROGRESS":
@@ -873,6 +875,7 @@ export default function Page() {
 
           {selectedOrder && (
             <ProcessOrderDialog
+              key={selectedOrder.id + String(processDialogOpen)}
               open={processDialogOpen}
               onOpenChange={setProcessDialogOpen}
               order={selectedOrder}
@@ -981,7 +984,8 @@ export default function Page() {
                         if (result.success) {
                           toast({
                             title: "✅ Pengerjaan Selesai!",
-                            description: `Pengerjaan untuk ${orderToFinish.custName} telah diselesaikan.`,
+                            description: <CustomerNoticeResult notice={result.notice} />,
+                            duration: 20000,
                           });
                           setFinishDialogOpen(false);
                           fetchData();

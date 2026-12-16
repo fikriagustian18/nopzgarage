@@ -1,5 +1,8 @@
 "use server";
 
+import { z } from "zod";
+import { bookingDate, estimateItems } from "@/lib/customerNotice";
+import { notifyCustomer } from "@/lib/notifyCustomer";
 import { revalidatePath } from "next/cache";
 import { format, startOfDay, endOfDay } from "date-fns";
 
@@ -59,6 +62,30 @@ function serializeOrder(order: unknown): any {
   return serializeData(order);
 }
 
+/** Save a quote without consuming inventory or recording commission. */
+export async function sendEstimate(input: unknown) {
+  const session = await auth();
+  if (!session || !isRoleAllowed(session.user?.role, ["OWNER", "ADMIN"])) {
+    return { success: false, error: "Akses ditolak." };
+  }
+  const parsed = z.object({ orderId: z.string().min(1), items: estimateItems }).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: "Periksa nama, jumlah, dan harga item estimasi." };
+  }
+  const { orderId, items } = parsed.data;
+  const totalPrice = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+  try {
+    const order = await prisma.order.update({
+      where: { id: orderId, status: { in: ["PENDING", "CONFIRMED", "QUEUE", "ESTIMATED"] } },
+      data: { status: "ESTIMATED", items, totalPrice },
+    });
+    const notice = await notifyCustomer(order);
+    return { success: true, notice };
+  } catch {
+    return { success: false, error: "Estimasi gagal disimpan. Periksa status order dan total biaya." };
+  }
+}
+
 // ==================== Process Order (Estimation & Assignment) ====================
 /**
  * Processes an order (Estimation & Assignment Step).
@@ -74,7 +101,7 @@ function serializeOrder(order: unknown): any {
  * @returns {Object} Result of the processed order.
  */
 export async function processOrder(data: ProcessOrderInput): Promise<
-  | { success: true; order: unknown }
+  | { success: true; order: unknown; notice: Awaited<ReturnType<typeof notifyCustomer>> }
   | { success: false; error: string }
 > {
   try {
@@ -269,7 +296,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
       role: session.user?.role || "ADMIN",
     });
 
-    return { success: true, order: serializeOrder(processedOrder.order) };
+    return { success: true, order: serializeOrder(processedOrder.order), notice: await notifyCustomer(processedOrder.order) };
 
   } catch (error: unknown) {
     console.error('Process order error:', error);
@@ -315,7 +342,7 @@ export async function finishOrder(orderId: string) {
         role: "ADMIN"
       });
     
-    return { success: true, order: serializeOrder(order) };
+    return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
   } catch (error) {
     console.error('Finish order error:', error);
     return { success: false, error: 'Gagal menyelesaikan order' };
@@ -409,7 +436,7 @@ export async function createBooking(data: CreateOrderInput) {
         complaint: data.complaint,
         serviceType: data.serviceType,
         status: 'PENDING',
-        scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
+        scheduledAt: bookingDate(data.scheduledAt),
       },
       include: {
         mechanic: true,
@@ -482,7 +509,7 @@ export async function confirmOrder(orderId: string) {
         role: "ADMIN"
       });
     
-    return { success: true, order: serializeOrder(order) };
+    return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
   } catch (error) {
     console.error('Confirm order error:', error);
     return { success: false, error: 'Gagal konfirmasi order' };
@@ -549,7 +576,7 @@ export async function updateOrderStatus(
         role: "ADMIN"
       });
     
-    return { success: true, order: serializeOrder(order) };
+    return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
   } catch (error) {
     console.error('Update status error:', error);
     return { success: false, error: 'Gagal update status' };
