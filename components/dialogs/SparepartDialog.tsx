@@ -1,5 +1,6 @@
 "use client";
 
+import { useSession } from 'next-auth/react';
 import { useState, useEffect } from "react";
 import { Loader2 } from "lucide-react";
 import {
@@ -59,6 +60,7 @@ export function SparepartDialog({
   sparepart,
   onSuccess,
 }: SparepartDialogProps) {
+  const { data: session } = useSession();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<FormState>({
     code: "",
@@ -321,6 +323,7 @@ export function SparepartDialog({
               <Label htmlFor="sellPrice">Harga Jual (Rp)</Label>
               <Input
                 id="sellPrice"
+                readOnly={session?.user.role !== "OWNER"}
                 type="number"
                 min="0"
                 value={formData.sellPrice}

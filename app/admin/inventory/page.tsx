@@ -1,6 +1,7 @@
 // app/admin/inventory/page.tsx - Inventory Management
 "use client";
 
+import { useSession } from 'next-auth/react';
 import { useState, useEffect } from "react";
 import { RoleGuard } from "@/components/shared/RoleGuard";
 import {
@@ -51,6 +52,7 @@ export default function Page() {
   const [isLoading, setIsLoading] = useState(true);
 
   // Search & Filter States
+  const { data: session } = useSession();
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -179,6 +181,7 @@ export default function Page() {
                 </p>
               </div>
               <Button
+                disabled={session?.user.role !== "OWNER"}
                 className="gap-2 bg-foreground text-background hover:bg-foreground/90 font-semibold"
                 onClick={() => {
                   setDialogMode("create");

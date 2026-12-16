@@ -80,6 +80,7 @@ export interface ServicesHeaderState {
 }
 
 export interface ServiceItemState {
+  price?: number;
   id?: string;
   title: string;
   description: string;
@@ -155,7 +156,7 @@ export function WebsiteContentTab() {
     isVisible: true
   });
   
-  const [serviceItems, setServiceItems] = useState<ServiceItemState[]>([]);
+  const [serviceItems, setServiceItems] = useState<ServiceItemState[]>(DEFAULT_SERVICE_ITEMS);
   const [featureItems, setFeatureItems] = useState<FeatureItemState[]>([]);
 
   const [theme, setTheme] = useState<ThemeConfigState>({
@@ -205,7 +206,7 @@ export function WebsiteContentTab() {
         isVisible: servicesData.data.isVisible
       });
       if (contentObj.items && Array.isArray(contentObj.items)) {
-        setServiceItems(contentObj.items);
+        setServiceItems(contentObj.items.map((item) => ({ ...item, id: item.id || crypto.randomUUID() })));
       } else {
         setServiceItems(DEFAULT_SERVICE_ITEMS);
       }
@@ -318,7 +319,7 @@ export function WebsiteContentTab() {
     if (res.success) {
       toast.success("Services section updated");
     } else {
-      toast.error("Gagal update");
+      toast.error(res.error || "Gagal update");
     }
   }
 
@@ -699,7 +700,16 @@ export function WebsiteContentTab() {
                               className="font-bold h-7 text-sm px-1 border-transparent hover:border-input focus:border-input transition-colors mb-1 truncate"
                               placeholder="Nama Layanan"
                             />
-                            <Input 
+                            <Input
+                              aria-label="Tarif jasa (Rp)"
+                              type="number"
+                              min="1"
+                              placeholder="Tarif jasa (Rp)"
+                              value={item.price ?? ''}
+                              onChange={(event) => handleUpdateServiceItem(index, 'price',
+                                event.target.value === '' ? undefined : event.target.valueAsNumber)}
+                            />
+                            <Input
                               value={item.tag || ''} 
                               onChange={(e) => handleUpdateServiceItem(index, 'tag', e.target.value)} 
                               placeholder="Tag (Opsional)"

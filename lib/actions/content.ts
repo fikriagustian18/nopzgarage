@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { readServices } from '@/lib/catalog';
+import { createLog } from './logs';
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -73,6 +75,12 @@ export async function updateContent(sectionKey: string, data: any) {
         error: "Access denied: Only Owner can update website content.",
       };
     }
+    if (sectionKey === 'services') {
+      const items: unknown = data.content?.items;
+      if (!Array.isArray(items) || readServices(data.content).length !== items.length) {
+        return { success: false, error: 'Isi nama dan tarif positif untuk setiap jasa.' };
+      }
+    }
     await prisma.systemConfig.upsert({
       where: { key: sectionKey },
       update: {
@@ -91,6 +99,16 @@ export async function updateContent(sectionKey: string, data: any) {
       },
     });
 
+    if (sectionKey === 'services') {
+      await createLog({
+        action: 'UPDATE_SERVICES',
+        title: 'Tarif jasa diperbarui',
+        details: 'Katalog jasa disimpan oleh Owner',
+        metadata: { services: readServices(data.content) },
+        userId: session.user.id,
+        role: session.user.role,
+      });
+    }
     revalidatePath("/"); // Revalidate landing page
     revalidatePath("/admin/settings");
 

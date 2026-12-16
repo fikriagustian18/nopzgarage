@@ -1,5 +1,7 @@
 "use client";
 
+import { VehicleInput } from '@/components/shared/VehicleInput';
+import { VEHICLES } from '@/lib/catalog';
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -57,7 +59,7 @@ const step1Schema = z.object({
 });
 
 const step3Schema = z.object({
-  vehicle: z.string().min(3, "Merk & tipe kendaraan minimal 3 karakter"),
+  vehicle: z.string().refine((value) => VEHICLES.includes(value), 'Pilih motor dari daftar.'),
   plateNumber: z.string().optional(),
   scheduledAt: z.string().min(1, "Tanggal & Jam Booking harus diisi"),
   complaint: z.string().min(10, "Keluhan minimal 10 karakter"),
@@ -630,8 +632,7 @@ export function BookingWizard({
                             <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Merk & Tipe Motor *</label>
                             <div className="relative group">
                               <Bike className="absolute left-4 top-3.5 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                              <Input 
-                                placeholder="Contoh: Honda Vario 150" 
+                              <VehicleInput
                                 className="pl-11 h-12 bg-background/50 border-input"
                                 {...step3Form.register("vehicle")}
                               />

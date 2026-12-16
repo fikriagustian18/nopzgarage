@@ -1,5 +1,6 @@
 "use client";
 
+import { VehicleInput } from '@/components/shared/VehicleInput';
 import { useState, useEffect, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { ServiceType } from "@prisma/client";
@@ -207,6 +208,7 @@ export function OrderDialog({
         }
         result = await updateOrder(order.id, {
           ...formData,
+          vehicle: formData.vehicle === order.vehicle ? undefined : formData.vehicle,
           plateNumber: formData.plateNumber || undefined,
         });
       }
@@ -399,9 +401,8 @@ export function OrderDialog({
                 <Label htmlFor="vehicle">
                   Jenis Kendaraan <span className="text-red-500">*</span>
                 </Label>
-                <Input
+                <VehicleInput
                   id="vehicle"
-                  placeholder="Contoh: Honda Vario 150"
                   value={formData.vehicle}
                   onChange={(e) =>
                     setFormData({ ...formData, vehicle: e.target.value })

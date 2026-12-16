@@ -1,5 +1,7 @@
 "use client";
 
+import { VehicleInput } from '@/components/shared/VehicleInput';
+import { VEHICLES } from '@/lib/catalog';
 import { useState } from "react";
 import { useForm, ControllerRenderProps } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -52,7 +54,7 @@ const bookingSchema = z.object({
     .string()
     .min(10, "Nomor HP minimal 10 digit")
     .regex(/^[0-9+]+$/, "Hanya angka dan tanda +"),
-  vehicle: z.string().min(3, "Merk/tipe kendaraan minimal 3 karakter"),
+  vehicle: z.string().refine((value) => VEHICLES.includes(value), 'Pilih motor dari daftar.'),
   plateNumber: z.string().optional(),
   serviceType: z.enum(["LIGHT_SERVICE", "MODIFICATION"]),
   complaint: z.string().min(10, "Keluhan minimal 10 karakter"),
@@ -349,8 +351,7 @@ export function BookingForm({
                   <Bike className="w-3.5 h-3.5 text-muted-foreground" /> Merk & Tipe Motor
                 </FormLabel>
                 <FormControl>
-                  <Input 
-                    placeholder="Contoh: Honda Vario 160 / NMAX" 
+                  <VehicleInput
                     className="h-10 text-xs bg-muted/20" 
                     {...field} 
                   />

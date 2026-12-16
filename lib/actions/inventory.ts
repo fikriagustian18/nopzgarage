@@ -126,8 +126,9 @@ export async function generateNextSparePartCode() {
  */
 export async function createSparePart(data: CreateSparePartInput) {
   try {
-    if (!(await canManageInventory())) {
-      return { success: false, error: 'Access denied: Only Owner and Admin can create inventory items.' };
+    const session = await auth();
+    if (session?.user?.role !== 'OWNER') {
+      return { success: false, error: 'Hanya Owner yang dapat menetapkan harga barang baru.' };
     }
     if (!data.name?.trim() || !data.unit?.trim()) {
       return { success: false, error: 'Nama barang dan satuan wajib diisi.' };
@@ -194,9 +195,9 @@ export async function createSparePart(data: CreateSparePartInput) {
       action: "CREATE_SPAREPART",
       title: "Product Added",
       details: `Product ${data.name} (${data.code}) added to inventory.`,
-      metadata: { sparePartId: sparePart.id },
-      userName: "Admin",
-      role: "ADMIN"
+      metadata: { sparePartId: sparePart.id, sellPrice },
+      userId: session.user.id,
+      role: session.user.role
     });
 
     const serialized = {
@@ -227,7 +228,8 @@ export async function createSparePart(data: CreateSparePartInput) {
  */
 export async function updateSparePart(id: string, data: Partial<CreateSparePartInput>) {
   try {
-    if (!(await canManageInventory())) {
+    const session = await auth();
+    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     const existingPart = await prisma.sparePart.findUnique({ where: { id } });
@@ -252,19 +254,24 @@ export async function updateSparePart(id: string, data: Partial<CreateSparePartI
       return { success: false, error: 'Satuan barang wajib diisi.' };
     }
 
+    const isOwner = session.user.role === 'OWNER';
+    const previousPrice = Number(existingPart.sellPrice);
+    if (!isOwner && sellPrice !== previousPrice) {
+      return { success: false, error: 'Hanya Owner yang dapat mengubah harga jual.' };
+    }
     const stockChange = stock - existingPart.stock;
 
     const sparePart = await prisma.sparePart.update({
       where: { id },
       data: {
-        ...data,
+        code: data.code,
         ...(data.name !== undefined && { name: data.name.trim() }),
         ...(data.unit !== undefined && { unit: data.unit.trim() }),
         ...(data.category !== undefined && { category: data.category.trim() }),
         stock,
         minStock,
         buyPrice,
-        sellPrice,
+        sellPrice: isOwner ? sellPrice : undefined,
       },
     });
 
@@ -288,9 +295,9 @@ export async function updateSparePart(id: string, data: Partial<CreateSparePartI
       action: "UPDATE_SPAREPART",
       title: "Product Updated",
       details: `Product ${data.name || sparePart.name} updated.${stockChange > 0 ? ` Stock increased by ${stockChange}.` : ''}`,
-      metadata: { sparePartId: sparePart.id, stockChange },
-      userName: "Admin",
-      role: "ADMIN"
+      metadata: { sparePartId: sparePart.id, stockChange, previousPrice, sellPrice },
+      userId: session.user.id,
+      role: session.user.role
     });
 
     const serialized = {

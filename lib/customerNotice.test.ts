@@ -1,3 +1,4 @@
+import { priceOrder, readServices, VEHICLES } from './catalog.ts';
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -92,4 +93,29 @@ test("only retry explicit rate limit, not ambiguous outcomes", async () => {
     "unknown"
   );
   assert.equal(await submitWhatsApp("", "", "", async () => Response.json({})), "unknown");
+});
+
+test('catalog requires active references and exact prices for customer lines', () => {
+  const parts = [{ id: 'p', name: 'Oli', sellPrice: 50000 }];
+  const service = { id: 's', title: 'Servis', price: 25000 };
+  const services = readServices({ items: [service, { title: 'Tanpa tarif' }] });
+  assert.deepEqual(services, [service]);
+  assert.deepEqual(readServices(null), []);
+  assert.deepEqual(readServices({ items: [service, service] }), []);
+  const lines = estimateItems.parse([
+    { ...ORDER.items[0], sparePartId: 'p' },
+    { ...ORDER.items[1], serviceId: 's' },
+  ]);
+  assert.equal(priceOrder(lines, parts, services).reduce((sum, line) =>
+    sum + line.qty * line.price, 0), ORDER.totalPrice);
+  for (const line of lines) {
+    for (const change of [{ price: 0 }, { price: 1 }, { name: 'Typo' },
+      { serviceId: undefined, sparePartId: undefined }, { serviceId: 's', sparePartId: 'p' }]) {
+      assert.throws(() => priceOrder([{ ...line, ...change }], parts, services));
+    }
+  }
+  assert.throws(() => priceOrder(lines, [], services));
+  assert.throws(() => priceOrder(lines, parts, []));
+  assert.ok(VEHICLES.includes('Honda Vario 150'));
+  assert.ok(!VEHICLES.includes('Honda Vairo 150'));
 });

@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import type { Prisma } from '@prisma/client';
+import { priceOrder, readServices, VEHICLES } from '@/lib/catalog';
 import { bookingDate, estimateItems } from "@/lib/customerNotice";
 import { notifyCustomer } from "@/lib/notifyCustomer";
 import { revalidatePath } from "next/cache";
@@ -22,6 +24,7 @@ export interface OrderItem {
   qty: number;
   price: number;
   type: 'service' | 'part' | 'internal_fee';
+  serviceId?: string;
   sparePartId?: string;
   employeeId?: string; // Optional for internal_fee
 }
@@ -62,6 +65,27 @@ function serializeOrder(order: unknown): any {
   return serializeData(order);
 }
 
+async function resolveItems(tx: Prisma.TransactionClient, input: unknown) {
+  const result = estimateItems.safeParse(input);
+  if (!result.success) {
+    throw new Error('Periksa item dan jumlah pesanan.');
+  }
+  const ids = result.data.flatMap((item) => item.sparePartId ? [item.sparePartId] : []);
+  const parts = await tx.sparePart.findMany({
+    where: { id: { in: ids }, isActive: true },
+    select: { id: true, name: true, sellPrice: true },
+  });
+  const config = await tx.systemConfig.findUnique({
+    where: { key: 'services' },
+    select: { content: true },
+  });
+  return priceOrder(
+    result.data,
+    parts.map((part) => ({ ...part, sellPrice: Number(part.sellPrice) })),
+    readServices(config?.content),
+  );
+}
+
 /** Save a quote without consuming inventory or recording commission. */
 export async function sendEstimate(input: unknown) {
   const session = await auth();
@@ -72,17 +96,20 @@ export async function sendEstimate(input: unknown) {
   if (!parsed.success) {
     return { success: false, error: "Periksa nama, jumlah, dan harga item estimasi." };
   }
-  const { orderId, items } = parsed.data;
-  const totalPrice = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+  const { orderId } = parsed.data;
   try {
-    const order = await prisma.order.update({
-      where: { id: orderId, status: { in: ["PENDING", "CONFIRMED", "QUEUE", "ESTIMATED"] } },
-      data: { status: "ESTIMATED", items, totalPrice },
+    const order = await prisma.$transaction(async (tx) => {
+      const items = await resolveItems(tx, parsed.data.items);
+      const totalPrice = items.reduce((sum, item) => sum + item.qty * item.price, 0);
+      return tx.order.update({
+        where: { id: orderId, status: { in: ['PENDING', 'CONFIRMED', 'QUEUE', 'ESTIMATED'] } },
+        data: { status: 'ESTIMATED', items, totalPrice },
+      });
     });
     const notice = await notifyCustomer(order);
     return { success: true, notice };
   } catch {
-    return { success: false, error: "Estimasi gagal disimpan. Periksa status order dan total biaya." };
+    return { success: false, error: "Estimasi gagal disimpan. Periksa status order dan pilih ulang item sesuai harga katalog." };
   }
 }
 
@@ -111,32 +138,13 @@ export async function processOrder(data: ProcessOrderInput): Promise<
     }
     const { orderId, items, mechanicId, fees } = data;
 
-    if (!orderId || !mechanicId || items.length === 0) {
+    if (!orderId || !mechanicId || !Array.isArray(items) || items.length === 0) {
       return { success: false, error: 'Order, mekanik, dan minimal satu item wajib diisi.' };
     }
 
-    const invalidItem = items.find(
-      (item) =>
-        !item.name?.trim() ||
-        !Number.isInteger(Number(item.qty)) ||
-        Number(item.qty) <= 0 ||
-        !Number.isFinite(Number(item.price)) ||
-        Number(item.price) < 0 ||
-        !['service', 'part'].includes(item.type)
-    );
-    if (invalidItem) {
-      return { success: false, error: 'Item jasa/sparepart berisi nama, jumlah, atau harga yang tidak valid.' };
-    }
-
-    // 1. Calculate total price (Only service & part for customer)
-    const totalPrice = items
-      .filter((i) => i.type === 'service' || i.type === 'part')
-      .reduce((sum, item) => sum + item.qty * item.price, 0);
-
-    const customerItems = items.filter(i => i.type !== 'internal_fee');
-
-    // USING TRANSACTION
     const processedOrder = await prisma.$transaction(async (tx) => {
+      const customerItems = await resolveItems(tx, items);
+      const totalPrice = customerItems.reduce((sum, item) => sum + item.qty * item.price, 0);
       const existingOrder = await tx.order.findUnique({
         where: { id: orderId },
         select: { status: true },
@@ -174,9 +182,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
         
         // Check if this is a part
         if (item.type === 'part') {
-          const part = item.sparePartId
-            ? await tx.sparePart.findUnique({ where: { id: item.sparePartId } })
-            : await tx.sparePart.findFirst({ where: { name: item.name } });
+          const part = await tx.sparePart.findUnique({ where: { id: item.sparePartId } });
           if (!part) {
             throw new Error(`Sparepart ${item.name} tidak ditemukan.`);
           }
@@ -185,7 +191,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
 
           // Decrement atomically so two concurrent orders cannot oversell.
           const stockUpdate = await tx.sparePart.updateMany({
-            where: { id: part.id, stock: { gte: item.qty } },
+            where: { id: part.id, isActive: true, sellPrice: item.price, stock: { gte: item.qty } },
             data: { stock: { decrement: item.qty } }
           });
           if (stockUpdate.count !== 1) {
@@ -209,14 +215,14 @@ export async function processOrder(data: ProcessOrderInput): Promise<
         }
 
         processedCustomerItems.push({
-          id: item.id || crypto.randomUUID(),
+          id: crypto.randomUUID(),
           name: item.name.trim(),
           qty: Number(item.qty),
           price: Number(item.price),
           totalPrice: Number(item.qty) * Number(item.price),
           type: item.type,
           sparePartId,
-          ...(item.employeeId && { employeeId: item.employeeId }),
+          ...(item.serviceId && { serviceId: item.serviceId }),
         });
       }
 
@@ -290,7 +296,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
     await createLog({
       action: "PROCESS_ORDER",
       title: "Order Processed",
-      details: `Order processed. Total: Rp ${totalPrice.toLocaleString('id-ID')}. Stock updated. Fees: Rp ${processedOrder.totalFeeAmount.toLocaleString('id-ID')} (Recorded to Accounting).`,
+      details: `Order processed. Total: Rp ${Number(processedOrder.order.totalPrice).toLocaleString('id-ID')}. Stock updated. Fees: Rp ${processedOrder.totalFeeAmount.toLocaleString('id-ID')} (Recorded to Accounting).`,
       metadata: { orderId: processedOrder.order.id, fees: processedOrder.totalFeeAmount },
       userName: session.user?.employeeName || session.user?.email || "Admin",
       role: session.user?.role || "ADMIN",
@@ -416,6 +422,9 @@ export async function closeOrder(orderId: string) {
  */
 export async function createBooking(data: CreateOrderInput) {
   try {
+    if (!VEHICLES.includes(data.vehicle)) {
+      return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
+    }
     const holiday = await getHolidaySettings();
     if (holiday.isHoliday) {
       const reasonText = holiday.reason ? `: ${holiday.reason}` : "";
@@ -758,6 +767,9 @@ export async function getPublicKanbanOrders() {
  */
 export async function createOrder(data: CreateOrderInput) {
   try {
+    if (!VEHICLES.includes(data.vehicle)) {
+      return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
+    }
     const session = await auth();
     if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can create orders.' };
@@ -805,6 +817,9 @@ export async function createOrder(data: CreateOrderInput) {
  */
 export async function updateOrder(orderId: string, data: Partial<CreateOrderInput>) {
   try {
+    if (data.vehicle !== undefined && !VEHICLES.includes(data.vehicle)) {
+      return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
+    }
     const session = await auth();
     if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update orders.' };

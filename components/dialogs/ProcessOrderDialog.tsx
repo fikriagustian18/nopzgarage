@@ -1,7 +1,8 @@
 "use client";
 
+import { readServices, type CatalogService } from '@/lib/catalog';
 import { useState, useEffect } from "react";
-import { Loader2, Calculator, UserPlus, Trash2, Wrench, Package, List as ListIcon } from "lucide-react";
+import { Loader2, Calculator, UserPlus, Trash2, Wrench, Package } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -68,7 +69,7 @@ export function ProcessOrderDialog({
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [items, setItems] = useState<OrderItem[]>(() => {
     const saved = estimateItems.safeParse(order.items);
-    return saved.success ? saved.data : [{ name: "Jasa Servis", qty: 1, price: 0, type: "service" }];
+    return saved.success ? saved.data : [{ name: "", qty: 1, price: 0, type: "service" }];
   });
   
   // Lead Mechanic for Kanban display
@@ -77,7 +78,7 @@ export function ProcessOrderDialog({
   // Fee Allocations
   const [fees, setFees] = useState<FeeAllocation[]>([]);
   const [spareParts, setSpareParts] = useState<any[]>([]);
-  const [availableServices, setAvailableServices] = useState<any[]>([]);
+  const [availableServices, setAvailableServices] = useState<CatalogService[]>([]);
   const [showConfirmation, setShowConfirmation] = useState(false);
 
   async function loadData() {
@@ -93,9 +94,7 @@ export function ProcessOrderDialog({
     if (partRes.success && partRes.spareParts) {
       setSpareParts(partRes.spareParts);
     }
-    if (contentRes.success && contentRes.data?.content && Array.isArray((contentRes.data.content as any).items)) {
-      setAvailableServices((contentRes.data.content as any).items);
-    }
+    setAvailableServices(readServices(contentRes.data?.content));
   }
 
   useEffect(() => {
@@ -222,7 +221,7 @@ export function ProcessOrderDialog({
       }
       
       if (item.type === "part") {
-        const part = spareParts.find(p => p.name === item.name);
+        const part = spareParts.find(p => p.id === item.sparePartId);
         if (part && item.qty > part.stock) {
           toast({
             variant: "destructive",
@@ -675,7 +674,7 @@ interface ItemInputProps {
   item: OrderItem;
   index: number;
   spareParts: any[];
-  availableServices?: any[];
+  availableServices: CatalogService[];
   onUpdate: (index: number, updates: Partial<OrderItem>) => void;
   onRemove: (index: number) => void;
 }
@@ -688,10 +687,10 @@ function ItemInput({
   onUpdate, 
   onRemove 
 }: ItemInputProps) {
-  const [isCustomService, setIsCustomService] = useState(false);
+
 
   return (
-    <div className="flex gap-2 items-start py-1">
+    <div className="flex flex-wrap sm:flex-nowrap gap-2 items-start py-1">
       {/* Type Badge */}
       <div className="w-[80px] h-10 flex items-center gap-1.5 px-2 rounded-md border border-border bg-muted/40 text-xs font-medium shrink-0">
         {item.type === "service" ? (
@@ -708,11 +707,12 @@ function ItemInput({
       </div>
 
       {/* Name / Product Select */}
-      <div className="flex-1 min-w-[200px]">
+      <div className="flex-1 min-w-[160px]">
         {item.type === "part" ? (
           <div className="relative">
             <Select
-              value={item.sparePartId || ""}
+              value={spareParts.find((part) => part.id === item.sparePartId &&
+                part.sellPrice === item.price && part.name === item.name)?.id || ''}
               onValueChange={(value) => {
                 const part = spareParts.find((candidate) => candidate.id === value);
                 if (part) {
@@ -725,7 +725,7 @@ function ItemInput({
               }}
             >
               <SelectTrigger className={`w-full h-10 text-xs text-left shadow-sm ${!item.name ? "border-destructive ring-1 ring-destructive" : ""}`}>
-                <SelectValue placeholder="Pilih Sparepart..." />
+                <SelectValue placeholder="Pilih oli / sparepart..." />
               </SelectTrigger>
               <SelectContent className="max-h-[200px]">
                 {spareParts.map((part: any) => (
@@ -748,65 +748,27 @@ function ItemInput({
             </Select>
           </div>
         ) : (
-          !isCustomService && availableServices && availableServices.length > 0 ? (
-            <Select
-              value={availableServices.some(s => s.title === item.name) ? item.name : ""}
-              onValueChange={(value) => {
-                if (value === "CUSTOM_INPUT") {
-                  setIsCustomService(true);
-                  onUpdate(index, { name: "" });
-                } else {
-                  const matchedService = availableServices.find(s => s.title === value);
-                  onUpdate(index, {
-                    name: value,
-                    price: matchedService?.price ? Number(matchedService.price) : item.price,
-                  });
-                }
-              }}
-            >
-              <SelectTrigger className={`w-full h-10 text-xs text-left shadow-sm ${!item.name ? "border-destructive/50" : ""}`}>
-                <SelectValue placeholder={item.name || "Pilih Jasa Layanan..."} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem
-                  value="CUSTOM_INPUT"
-                  className="font-semibold text-primary"
-                >
-                  Input Jasa Custom Manual
+          <Select
+            value={availableServices.find((service) => service.id === item.serviceId &&
+              service.price === item.price && service.title === item.name)?.id || ''}
+            onValueChange={(id) => {
+              const service = availableServices.find((entry) => entry.id === id);
+              if (service) {
+                onUpdate(index, { serviceId: id, name: service.title, price: service.price });
+              }
+            }}
+          >
+            <SelectTrigger aria-label="Jasa" className="w-full h-10 text-xs">
+              <SelectValue placeholder={availableServices.length ? 'Pilih jasa' : 'Belum ada tarif jasa'} />
+            </SelectTrigger>
+            <SelectContent>
+              {availableServices.map((service) => (
+                <SelectItem key={service.id} value={service.id}>
+                  {service.title} - Rp{service.price.toLocaleString('id-ID')}
                 </SelectItem>
-                {availableServices.map((service: any) => (
-                  <SelectItem
-                    key={service.id}
-                    value={service.title}
-                  >
-                    {service.title} <span className="text-muted-foreground text-[10px] ml-2">({service.serviceType === "MODIFICATION" ? "Modif" : "Ringan"})</span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <div className="relative flex items-center">
-              <Input
-                placeholder="Ketik Nama Jasa..."
-                value={item.name}
-                onChange={(e) => onUpdate(index, { name: e.target.value })}
-                className={`w-full h-10 text-xs shadow-sm ${!item.name ? "border-destructive/50" : ""}`}
-                autoFocus={isCustomService}
-              />
-              {availableServices && availableServices.length > 0 && (
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  size="icon" 
-                  className="absolute right-1 w-6 h-6"
-                  onClick={() => setIsCustomService(false)}
-                  title="Kembali ke pilihan list"
-                >
-                  <ListIcon className="h-3 w-3" />
-                </Button>
-              )}
-            </div>
-          )
+              ))}
+            </SelectContent>
+          </Select>
         )}
       </div>
 
@@ -832,7 +794,7 @@ function ItemInput({
             type="number"
             placeholder="0"
             value={item.price}
-            onChange={(e) => onUpdate(index, { price: e.target.value as unknown as number })}
+            readOnly aria-label="Harga satuan katalog"
             className="w-full h-10 text-xs text-right pl-6 font-medium shadow-sm"
             min="0"
           />
