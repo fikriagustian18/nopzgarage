@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 
+import { MECHANIC_FILTER } from '@/lib/queue';
 import { auth } from "@/lib/auth";
 import { isRoleAllowed } from "@/lib/authCheck";
 import { prisma } from "@/lib/prisma";
@@ -665,10 +666,9 @@ export async function getMechanics() {
       return { success: false, error: 'Access denied: Only Owner and Admin have access.' };
     }
     const mechanics = await prisma.employee.findMany({
-      where: { 
-        isActive: true,
-      },
+      where: MECHANIC_FILTER,
       select: {
+        salaryType: true,
         id: true,
         name: true,
         role: true,
@@ -677,7 +677,7 @@ export async function getMechanics() {
       orderBy: { name: 'asc' },
     });
 
-    const mechanicsWithNumber = mechanics.map((m) => serializeData(m));
+    const mechanicsWithNumber = mechanics.map((m) => ({ ...m, commissionRate: Number(m.commissionRate) }));
 
     return { success: true, mechanics: mechanicsWithNumber };
   } catch (error) {

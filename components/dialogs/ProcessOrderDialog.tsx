@@ -27,7 +27,7 @@ import { notifyOrderUpdated } from "@/hooks/useNotification";
 import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
 import { estimateItems } from "@/lib/customerNotice";
 import { type OrderItem, processOrder, sendEstimate } from "@/lib/actions/orders";
-import { getEmployees } from "@/lib/actions/employees";
+import { getMechanics } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
 import { calculateCommission } from "@/lib/payroll/calculations";
 import { getContent } from "@/lib/actions/content";
@@ -83,14 +83,12 @@ export function ProcessOrderDialog({
 
   async function loadData() {
     const [empRes, partRes, contentRes] = await Promise.all([
-      getEmployees(true),
+      getMechanics(),
       getSpareParts(),
       getContent("services")
     ]);
 
-    if (empRes.success && empRes.employees) {
-      setEmployees(empRes.employees);
-    }
+    setEmployees(empRes.success && empRes.mechanics ? empRes.mechanics : []);
     if (partRes.success && partRes.spareParts) {
       setSpareParts(partRes.spareParts);
     }
@@ -163,7 +161,7 @@ export function ProcessOrderDialog({
         amount: defaultAmount
       };
       
-      if (!selectedLeadId && emp?.role.toLowerCase().includes("mekanik")) {
+      if (!selectedLeadId && emp) {
         setSelectedLeadId(value);
       }
     } else {
@@ -454,7 +452,7 @@ export function ProcessOrderDialog({
                         </SelectTrigger>
                         <SelectContent>
                           {employees
-                            .filter(e => e.role.toLowerCase().includes("mekanik") && e.salaryType === "COMMISSION")
+                            .filter(e => e.salaryType === "COMMISSION")
                             .map(e => (
                             <SelectItem
                               key={e.id}
@@ -520,7 +518,7 @@ export function ProcessOrderDialog({
                       <SelectValue placeholder="Pilih Lead Mechanic..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {employees.filter(e => e.role.toLowerCase().includes("mekanik")).map(e => (
+                      {employees.map(e => (
                         <SelectItem
                           key={e.id}
                           value={e.id}

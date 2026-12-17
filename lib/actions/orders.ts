@@ -1,5 +1,7 @@
 "use server";
 
+import { MECHANIC_FILTER } from '@/lib/queue';
+import { lockQueue, readCapacity } from '@/lib/queueServer';
 import { z } from "zod";
 import type { Prisma } from '@prisma/client';
 import { priceOrder, readServices, VEHICLES } from '@/lib/catalog';
@@ -168,7 +170,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
       }
 
       const leadMechanic = await tx.employee.findFirst({
-        where: { id: mechanicId, isActive: true },
+        where: { id: mechanicId, ...MECHANIC_FILTER },
         select: { id: true },
       });
       if (!leadMechanic) {
@@ -235,7 +237,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
           throw new Error('Karyawan pada alokasi komisi tidak boleh duplikat.');
         }
         const feeEmployees = await tx.employee.findMany({
-          where: { id: { in: feeEmployeeIds }, isActive: true },
+          where: { id: { in: feeEmployeeIds }, ...MECHANIC_FILTER },
           select: { id: true, name: true, salaryType: true, commissionRate: true },
         });
         const employeeById = new Map(feeEmployees.map((employee) => [employee.id, employee]));
@@ -282,7 +284,6 @@ export async function processOrder(data: ProcessOrderInput): Promise<
           totalPrice,
           mechanicId,
           status: 'IN_PROGRESS',
-          scheduledAt: new Date(),
         },
         include: { mechanic: true }
       });
@@ -326,7 +327,7 @@ export async function finishOrder(orderId: string) {
       return { success: false, error: 'Access denied: Only Owner and Admin can mark order finished.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: { not: 'CANCELLED' } },
       data: {
         status: 'READY', // Ready for pickup/payment
       },
@@ -383,7 +384,7 @@ export async function closeOrder(orderId: string) {
       return { success: false, error: 'Order hanya dapat ditutup setelah pembayaran lunas.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: 'READY', paymentStatus: 'PAID' },
       data: {
         status: 'COMPLETED', // Transaction complete, unit handed over
       },
@@ -436,22 +437,17 @@ export async function createBooking(data: CreateOrderInput) {
       };
     }
 
-    const order = await prisma.order.create({
-      data: {
-        custName: data.custName,
-        custPhone: data.custPhone,
-        vehicle: data.vehicle,
-        plateNumber: data.plateNumber,
-        complaint: data.complaint,
-        serviceType: data.serviceType,
-        status: 'PENDING',
-        scheduledAt: bookingDate(data.scheduledAt),
-      },
-      include: {
-        mechanic: true,
-        payments: true,
-      },
-    });
+    if (typeof data.scheduledAt !== 'string' && !(data.scheduledAt instanceof Date)) {
+      return { success: false, error: 'Tanggal kedatangan wajib diisi.' };
+    }
+    const arrival = bookingDate(data.scheduledAt);
+    if (!arrival || !Number.isFinite(arrival.getTime())) {
+      return { success: false, error: 'Tanggal kedatangan tidak valid.' };
+    }
+    const order = await admitOrder(data, arrival);
+    if (!order) {
+      return { success: false, code: 'QUEUE_FULL', error: 'Kuota antrean penuh. Pilih tanggal lain.' };
+    }
 
     // Calculate queue number based on today's count
     const today = new Date();
@@ -502,7 +498,7 @@ export async function confirmOrder(orderId: string) {
       return { success: false, error: 'Access denied: Only Owner and Admin can confirm order.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: { not: 'CANCELLED' } },
       data: { status: 'CONFIRMED' },
       include: { mechanic: true, payments: true }
     });
@@ -551,6 +547,12 @@ export async function updateOrderStatus(
     if (!validStatuses.includes(newStatus)) {
       return { success: false, error: 'Status order tidak valid.' };
     }
+    if (mechanicId && !(await prisma.employee.findFirst({
+      where: { id: mechanicId, ...MECHANIC_FILTER },
+      select: { id: true },
+    }))) {
+      return { success: false, error: 'Mekanik atau akun tidak aktif atau tidak valid.' };
+    }
     if (newStatus === 'COMPLETED') {
       const currentOrder = await prisma.order.findUnique({
         where: { id: orderId },
@@ -561,7 +563,7 @@ export async function updateOrderStatus(
       }
     }
     const order = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: { not: 'CANCELLED' } },
       data: {
         status: newStatus,
         ...(mechanicId && { mechanicId }),
@@ -774,21 +776,10 @@ export async function createOrder(data: CreateOrderInput) {
     if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can create orders.' };
     }
-    const order = await prisma.order.create({
-      data: {
-        custName: data.custName,
-        custPhone: data.custPhone,
-        vehicle: data.vehicle,
-        plateNumber: data.plateNumber,
-        complaint: data.complaint,
-        serviceType: data.serviceType,
-        status: 'PENDING',
-      },
-      include: {
-        mechanic: true,
-        payments: true,
-      },
-    });
+    const order = await admitOrder(data, new Date());
+    if (!order) {
+      return { success: false, code: 'QUEUE_FULL', error: 'Kuota antrean penuh. Pilih tanggal lain.' };
+    }
 
     revalidatePath('/admin/orders');
     
@@ -1049,4 +1040,30 @@ async function addQueueNumbersToOrders<T extends { id: string; createdAt: string
     ...o,
     queueNumber: queueMap.get(o.id) || 'Q-00'
   }));
+}
+
+async function admitOrder(data: CreateOrderInput, scheduledAt: Date) {
+  return prisma.$transaction(async (tx) => {
+    await lockQueue(tx);
+    const { remaining } = await readCapacity(scheduledAt, tx);
+    if (!remaining) {
+      return null;
+    }
+    return tx.order.create({
+      data: {
+        custName: data.custName,
+        custPhone: data.custPhone,
+        vehicle: data.vehicle,
+        plateNumber: data.plateNumber,
+        complaint: data.complaint,
+        serviceType: data.serviceType,
+        status: 'PENDING',
+        scheduledAt,
+      },
+      include: {
+        mechanic: true,
+        payments: true,
+      },
+    });
+  }, { isolationLevel: 'ReadCommitted' });
 }

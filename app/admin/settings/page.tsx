@@ -1,5 +1,6 @@
 "use client";
 
+import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -245,6 +246,7 @@ export default function Page() {
                 </Card>
 
                 {/* Mode Libur / Darurat */}
+                <QueueCapacity editable />
                 <Card className={`border ${holiday.isHoliday ? 'border-red-500 bg-red-50 dark:bg-red-950/20' : 'border-border bg-card'}`}>
                     <CardHeader>
                         <div className="flex justify-between items-start">

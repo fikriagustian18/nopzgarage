@@ -140,7 +140,9 @@ export async function updateSetting(key: string, value: unknown): Promise<Update
         error: "Access denied: Only Owner can update settings." 
       };
     }
-    console.log(`[SETTINGS] Updating ${key}:`, value);
+    if (key === 'dailyQueueLimit') {
+      return { success: false, error: 'Atur kuota melalui halaman Pelayanan.' };
+    }
     
     await prisma.systemConfig.upsert({
       where: { key },

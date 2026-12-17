@@ -1,5 +1,6 @@
 "use client";
 
+import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { VehicleInput } from '@/components/shared/VehicleInput';
 import { VEHICLES } from '@/lib/catalog';
 import { useState } from "react";
@@ -664,6 +665,7 @@ export function BookingWizard({
                                 {...step3Form.register("scheduledAt")}
                               />
                             </div>
+                            <QueueCapacity key={step3Values.scheduledAt?.slice(0, 10)} arrival={step3Values.scheduledAt} />
                             {step3Form.formState.errors.scheduledAt && (
                               <p className="text-xs text-red-500 font-medium">{step3Form.formState.errors.scheduledAt.message}</p>
                             )}

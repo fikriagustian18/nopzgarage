@@ -1,5 +1,6 @@
 "use client";
 
+import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { OrderStatus as PrismaOrderStatus, ServiceType } from "@prisma/client";
@@ -383,6 +384,7 @@ export default function Page() {
             </Button>
           </div>
 
+          <QueueCapacity editable />
           {/* Metrics Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* All Card */}

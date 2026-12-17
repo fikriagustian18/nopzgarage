@@ -1,5 +1,6 @@
 "use client";
 
+import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { VehicleInput } from '@/components/shared/VehicleInput';
 import { VEHICLES } from '@/lib/catalog';
 import { useState } from "react";
@@ -424,6 +425,7 @@ export function BookingForm({
                     {...field} 
                   />
                 </FormControl>
+                <QueueCapacity key={field.value?.slice(0, 10)} arrival={field.value} />
                 <FormMessage className="text-[10px]" />
               </FormItem>
             )}
