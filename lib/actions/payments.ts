@@ -158,8 +158,8 @@ export async function createPayment(data: CreatePaymentInput) {
         orderId: data.orderId, 
         method: data.paymentMethod 
       },
-      userName: "Admin",
-      role: "ADMIN"
+      userName: session.user?.employeeName || session.user?.email || "-",
+      role: session.user?.role || "-"
     });
 
     return { success: true, payment: serializePayment(result) };
@@ -358,8 +358,8 @@ export async function createPayrollPayment(data: CreatePayrollPaymentInput) {
       title: "Payroll Payment",
       details: `Payroll payment of Rp ${Number(data.amount).toLocaleString('id-ID')} processed via ${data.paymentMethod || 'CASH'}.`,
       metadata: { paymentId: payment.id, payrollId: data.payrollId, employeeId: payment.employeeId },
-      userName: "Owner",
-      role: "OWNER",
+      userName: session.user?.employeeName || session.user?.email || "-",
+      role: session.user?.role || "-",
     });
 
     return { success: true, payment: serializePayment(payment) };

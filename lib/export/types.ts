@@ -202,7 +202,7 @@ export interface CashFlowTransaction {
  */
 export interface CashFlowData {
   period: string;
-  beginningCash: number;
+  beginningCash: number | null;
   inflowRevenue: number;
   inflowOther: number;
   totalInflow: number;
@@ -211,7 +211,7 @@ export interface CashFlowData {
   outflowOther: number;
   totalOutflow: number;
   netChange: number;
-  endingCash: number;
+  endingCash: number | null;
   transactions: CashFlowTransaction[];
   letterhead?: Partial<LetterheadConfig>;
 }
@@ -270,6 +270,7 @@ export interface CombinedFinancialExportData {
   totalExpense: number;
   netIncome: number;
   totalOrders: number;
+  receipts?: { date: string; description: string; reference: string | null; inflow: number }[];
   orders: RevenueExportItem[];
   expenses: ExpenseExportItem[];
   incomeStatementAccounts?: CombinedIncomeStatementAccounts;

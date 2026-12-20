@@ -118,10 +118,7 @@ export function AdminSidebar() {
       ].includes(item.href);
     }
     if (normalizedRole === "OWNER") {
-      return ![
-        "/admin/orders",
-        "/admin/pelayanan",
-      ].includes(item.href);
+      return true;
     }
     return false;
   });

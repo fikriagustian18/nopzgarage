@@ -5,6 +5,7 @@ import {
   calculatePeriodFinancialActivity,
   isCogsPayment,
 } from "@/lib/finance/reportCalculations";
+import { reportDay } from "@/lib/finance/reportDay";
 import { prisma } from "@/lib/prisma";
 import { serializeData } from "@/lib/utils";
 
@@ -27,13 +28,12 @@ function toNumber(val: unknown): number {
 }
 
 /**
- * Generates comprehensive financial reports including trial balance, income statement, balance sheet, and cash flow.
+ * Generates comprehensive financial reports including income statement and cash flow activity.
  * 
- * @param startDate - Optional start date filter string.
- * @param endDate - Optional end date filter string.
+ * @param date - Calendar date in WIB.
  * @returns Financial reports payload.
  */
-export async function getFinancialReports(startDate?: string, endDate?: string) {
+export async function getFinancialReports(date: string) {
   try {
     const session = await auth();
     if (!session || session.user?.role !== "OWNER") {
@@ -41,29 +41,24 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
     }
 
 
-    const start = startDate ? new Date(`${startDate}T00:00:00Z`) : undefined;
-    const end = endDate ? new Date(`${endDate}T23:59:59.999Z`) : undefined;
+    const day = reportDay(date);
+    if (!day) return { success: false, error: "Tanggal laporan tidak valid." };
 
-    const allAccounts = await prisma.account.findMany({
-      orderBy: { code: 'asc' },
-    });
-
-    const dateFilter = start || end ? {
-      date: {
-        ...(start && { gte: start }),
-        ...(end && { lte: end }),
-      }
-    } : {};
-
-    const payments = await prisma.payment.findMany({
-      where: dateFilter,
-      include: {
-        order: {
-          select: { items: true },
+    const [allAccounts, payments] = await Promise.all([
+      prisma.account.findMany({
+        where: { type: { in: ["REVENUE", "EXPENSE", "COST_OF_GOODS_SOLD"] } },
+        select: { code: true, name: true, type: true },
+        orderBy: { code: "asc" },
+      }),
+      prisma.payment.findMany({
+        where: { date: day, amount: { gt: 0 }, type: { in: ["ORDER_PAYMENT", "INCOME", "EXPENSE", "PAYROLL"] } },
+        select: {
+          id: true, date: true, amount: true, type: true, note: true, orderId: true, employeeId: true,
+          order: { select: { items: true } },
         },
-      },
-      orderBy: [{ date: "asc" }, { createdAt: "asc" }],
-    });
+        orderBy: [{ date: "asc" }, { createdAt: "asc" }],
+      }),
+    ]);
 
     const activity = calculatePeriodFinancialActivity(payments);
     const {
@@ -86,7 +81,7 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
       (revenueAccounts.some((account) => account.code === "401") ? "401" : revenueAccounts[0]?.code);
 
     const accountBalances = allAccounts.map((account) => {
-      let balance = Number(account.currentBalance || 0);
+      let balance = 0;
 
       // Dynamically calculate nominal balances for the selected period
       if (account.code === '401') {
@@ -99,35 +94,14 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
         balance = operationalExpense;
       } else if (account.code === '511') {
         balance = cogsExpense;
-      } else if (account.type === 'REVENUE') {
-        balance = 0;
-      } else if (['EXPENSE', 'COST_OF_GOODS_SOLD'].includes(account.type)) {
-        balance = 0;
+
       }
 
       if (account.code === fallbackRevenueCode) {
         balance += unallocatedRevenue;
       }
 
-      return {
-        id: account.id,
-        code: account.code,
-        name: account.name,
-        type: account.type,
-        category: account.category,
-        bankCode: account.bankCode,
-        accountNumber: account.accountNumber,
-        accountName: account.accountName,
-        currentBalance: balance,
-        isActive: account.isActive,
-        createdAt: account.createdAt instanceof Date ? account.createdAt.toISOString() : account.createdAt,
-        updatedAt: account.createdAt instanceof Date ? account.createdAt.toISOString() : account.createdAt,
-        totalDebit: balance > 0 ? balance : 0,
-        totalCredit: balance < 0 ? Math.abs(balance) : 0,
-        debit: balance > 0 ? balance : 0,
-        credit: balance < 0 ? Math.abs(balance) : 0,
-        balance,
-      };
+      return { ...account, balance };
     });
 
     const revenues = accountBalances.filter((account) => account.type === 'REVENUE');
@@ -137,36 +111,37 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
     const totalExpense = periodExpense;
     const netIncome = totalRevenue - totalExpense;
 
-    const assets = accountBalances.filter((account) => account.type === 'ASSET' || account.type === 'BANK');
-    const liabilities = accountBalances.filter((account) => account.type === 'LIABILITY');
-    const equity = accountBalances.filter((account) => account.type === 'EQUITY');
+    const otherIncome = payments.reduce((total, payment) =>
+      payment.type === "INCOME" ? total + Number(payment.amount) : total, 0);
 
-    const totalAsset = assets.reduce((sum, account) => sum + account.balance, 0);
-    const totalLiability = liabilities.reduce((sum, account) => sum + account.balance, 0);
-    const totalEquity = equity.reduce((sum, account) => sum + account.balance, 0) + netIncome;
-
-    const beginningCash = 0;
-    const endingCash = totalAsset;
+    const beginningCash = null;
+    const endingCash = null;
 
     const cashTransactions = payments.map((p) => {
       let classification: "REVENUE" | "PARTS" | "OPERATING" | "OTHER" = "OPERATING";
       if (p.type === 'ORDER_PAYMENT' || p.type === 'INCOME') {
-        classification = "REVENUE";
+        classification = p.type === "INCOME" ? "OTHER" : "REVENUE";
       } else if (isCogsPayment(p)) {
         classification = "PARTS";
       } else if (p.type === 'PAYROLL') {
         classification = "OPERATING";
       }
 
-      const txDate = p.date || p.createdAt;
+      const allocation = calculatePeriodFinancialActivity([p]);
       return {
         id: p.id,
-        date: txDate instanceof Date ? txDate.toISOString() : txDate,
+        date: p.date.toISOString(),
         description: p.note || `Transaksi ${p.type}`,
         reference: p.orderId || p.employeeId || p.id,
         inflow: p.type === 'ORDER_PAYMENT' || p.type === 'INCOME' ? Number(p.amount) : 0,
         outflow: p.type === 'EXPENSE' || p.type === 'PAYROLL' ? Number(p.amount) : 0,
         classification,
+        paymentType: p.type,
+        allocation: {
+          service: allocation.serviceRevenue,
+          part: allocation.partRevenue,
+          other: allocation.unallocatedRevenue,
+        },
         balance: Number(p.amount)
       };
     });
@@ -174,7 +149,6 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
     return {
       success: true,
       data: serializeData({
-        trialBalance: accountBalances,
         incomeStatement: {
           revenues,
           expenses,
@@ -182,20 +156,11 @@ export async function getFinancialReports(startDate?: string, endDate?: string) 
           totalExpense,
           netIncome,
         },
-        balanceSheet: {
-          assets,
-          liabilities,
-          equity,
-          totalAsset,
-          totalLiability,
-          totalEquity,
-          netIncome,
-        },
         cashFlowStatement: {
           beginningCash,
           endingCash,
-          inflowRevenue: periodRevenue,
-          inflowOther: 0,
+          inflowRevenue: periodRevenue - otherIncome,
+          inflowOther: otherIncome,
           totalInflow: periodRevenue,
           outflowParts: cogsExpense,
           outflowOperating: Math.max(0, periodExpense - cogsExpense),
@@ -254,116 +219,51 @@ export async function getGeneralLedger() {
   }
 }
 
-export async function getOperationalReports() {
+export async function getOperationalReports(date: string) {
   try {
     const session = await auth();
     if (!session || session.user?.role !== 'OWNER') {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat mengakses laporan operasional.' };
     }
 
-    const [orders, payments, spareParts, stockLogs] = await Promise.all([
-      prisma.order.findMany({
-        include: {
-          mechanic: {
-            select: {
-              name: true
-            }
-          }
+    const day = reportDay(date);
+    if (!day) return { success: false, error: "Tanggal laporan tidak valid." };
+
+    const orders = await prisma.order.findMany({
+      where: { createdAt: day },
+      select: {
+        id: true, custName: true, vehicle: true, plateNumber: true, status: true, paymentStatus: true,
+        createdAt: true, items: true, totalPrice: true,
+        mechanic: { select: { name: true } },
+        payments: {
+          where: { date: day, type: "ORDER_PAYMENT", amount: { gt: 0 } },
+          select: { paymentMethod: true },
+          distinct: ["paymentMethod"],
+          orderBy: { paymentMethod: "asc" },
         },
-        orderBy: { createdAt: 'desc' }
-      }),
-      prisma.payment.findMany({
-        where: { type: 'EXPENSE' },
-        orderBy: { date: 'desc' }
-      }),
-      prisma.sparePart.findMany({
-        orderBy: { name: 'asc' }
-      }),
-      prisma.systemConfig.findMany({
-        where: { category: 'LOG' },
-        orderBy: { createdAt: 'desc' },
-        take: 50,
-      }),
-    ]);
-
-    const expenses = payments.map(p => ({
-      id: p.id,
-      date: p.date,
-      description: p.note || 'Pengeluaran',
-      reference: p.id,
-      amount: toNumber(p.amount),
-      category: 'Pengeluaran Umum',
-      categoryCode: 'EXP',
-      source: 'Kas Utama',
-      sourceCode: '101',
-    }));
-
-    const serializedOrders = orders.map((o: any) => {
-      const rawItems = Array.isArray(o.items) ? o.items : [];
-      const customerItems = rawItems.filter((item: any) => {
-        const type = String(item?.type || item?.itemType || "").toLowerCase();
-        return type !== "fee" && type !== "internal_fee";
-      });
-      const orderItems = customerItems.map((item: any, idx: number) => {
-        const qty = Number(item.qty || item.quantity || 1);
-        const unitPrice = toNumber(item.price || item.unitPrice || 0);
-        return {
-          id: item.id || `${o.id}-${idx}`,
-          itemName: item.name || item.itemName || "Item",
-          quantity: qty,
-          unitPrice,
-          totalPrice: qty * unitPrice,
-          itemType: item.type || item.itemType || "service",
-          createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
-          sparePart: null,
-        };
-      });
-
-      return {
-        ...o,
-        totalPrice: toNumber(o.totalPrice),
-        totalPaid: toNumber(o.totalPaid),
-        createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
-        updatedAt: o.updatedAt instanceof Date ? o.updatedAt.toISOString() : o.updatedAt,
-        scheduledAt: o.scheduledAt instanceof Date ? o.scheduledAt.toISOString() : o.scheduledAt,
-        orderItems,
-      };
+      },
+      orderBy: { createdAt: "desc" },
     });
 
-    const serializedExpenses = expenses.map((e: any) => ({
-      ...e,
-      amount: toNumber(e.amount),
-      date: e.date instanceof Date ? e.date.toISOString() : e.date,
-      createdAt: e.date instanceof Date ? e.date.toISOString() : e.date,
+    const serializedOrders = orders.map(({ items, payments, ...order }) => ({
+      ...order,
+      totalPrice: toNumber(order.totalPrice),
+      createdAt: order.createdAt.toISOString(),
+      paymentMethods: payments.map(({ paymentMethod }) => paymentMethod),
+      orderItems: (Array.isArray(items) ? items : []).flatMap((item) => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return [];
+        const type = String(item.type ?? item.itemType ?? "service").toLowerCase();
+        if (type === "fee" || type === "internal_fee") return [];
+        return [{
+          itemName: String(item.name ?? item.itemName ?? "Item"),
+          itemType: type === "sparepart" ? "part" : type,
+        }];
+      }),
     }));
 
-    const serializedSpareParts = spareParts.map((sp: any) => ({
-      ...sp,
-      buyPrice: toNumber(sp.buyPrice),
-      sellPrice: toNumber(sp.sellPrice),
-      createdAt: sp.createdAt instanceof Date ? sp.createdAt.toISOString() : sp.createdAt,
-      updatedAt: sp.updatedAt instanceof Date ? sp.updatedAt.toISOString() : sp.updatedAt,
-    }));
-
-    const serializedStockLogs = stockLogs.map((log: any) => ({
-      id: log.id,
-      action: log.title ? log.title.split(':')[0] : 'LOG',
-      title: log.title || '',
-      details: log.subtitle || '',
-      createdAt: log.createdAt instanceof Date ? log.createdAt.toISOString() : log.createdAt,
-    }));
-
-    return {
-      success: true,
-      data: serializeData({
-        orders: serializedOrders,
-        expenses: serializedExpenses,
-        spareParts: serializedSpareParts,
-        stockLogs: serializedStockLogs,
-      })
-    };
-  } catch (error: any) {
-    console.error('Get operational reports error:', error);
-    return { success: false, error: error.message || 'Gagal memuat laporan operasional.' };
+    return { success: true, data: { orders: serializedOrders } };
+  } catch (error) {
+    console.error("Get operational reports error:", error);
+    return { success: false, error: "Gagal memuat laporan operasional." };
   }
 }

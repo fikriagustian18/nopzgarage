@@ -351,7 +351,7 @@ export default function Page() {
   }
 
   return (
-    <RoleGuard allowedRoles={["ADMIN"]}>
+    <RoleGuard allowedRoles={["OWNER", "ADMIN"]}>
       <div className="min-h-screen bg-background text-foreground">
         <div className="p-6 md:p-8 space-y-6 max-w-[1600px] mx-auto">
           

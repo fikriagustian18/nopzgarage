@@ -1,8 +1,11 @@
 // lib/export/reports/financialExport.ts
-import { PDFGenerator, formatCurrency, formatDate } from "../pdfGenerator";
-import { ExcelGenerator, formatExcelCurrency, formatExcelDate } from "../excelGenerator";
+import { PDFGenerator, formatCurrency } from "../pdfGenerator";
+import { ExcelGenerator, formatExcelCurrency } from "../excelGenerator";
 import type { ExportFormat, PageOrientation, CashFlowData, CombinedFinancialExportData } from "../types";
 
+function formatReportDate(value: string | Date): string {
+  return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value));
+}
 
 /**
  * Exports Cash Flow report to PDF or Excel format.
@@ -33,14 +36,14 @@ function exportCashFlowToPDF(
 
   const summaryHeaders = ["Keterangan", "Jumlah"];
   const summaryRows = [
-    ["SALDO AWAL KAS & BANK", formatCurrency(data.beginningCash)],
+    ["SALDO AWAL KAS & BANK", data.beginningCash === null ? "Tidak tersedia" : formatCurrency(data.beginningCash)],
     ["Penerimaan Kas dari Pelanggan", formatCurrency(data.inflowRevenue)],
     ["Penerimaan Kas Lainnya", formatCurrency(data.inflowOther)],
     ["Pengeluaran Kas Pembelian Spare Part", `(${formatCurrency(data.outflowParts)})`],
     ["Pengeluaran Kas Operasional & Beban", `(${formatCurrency(data.outflowOperating)})`],
     ["Pengeluaran Kas Lainnya", `(${formatCurrency(data.outflowOther)})`],
     ["KENAIKAN / (PENURUNAN) NETTO KAS", formatCurrency(data.netChange)],
-    ["SALDO AKHIR KAS & BANK", formatCurrency(data.endingCash)],
+    ["SALDO AKHIR KAS & BANK", data.endingCash === null ? "Tidak tersedia" : formatCurrency(data.endingCash)],
   ];
 
   pdf.addTable(summaryHeaders, summaryRows, {
@@ -59,7 +62,7 @@ function exportCashFlowToPDF(
 
     const detailHeaders = ["Tanggal", "Keterangan", "Referensi", "Kategori", "Masuk", "Keluar", "Saldo"];
     const detailRows = data.transactions.map((t) => [
-      formatDate(t.date),
+      formatReportDate(t.date),
       t.description,
       t.reference || "-",
       t.classification === "REVENUE"
@@ -71,7 +74,7 @@ function exportCashFlowToPDF(
         : "Lain-lain",
       t.inflow > 0 ? formatCurrency(t.inflow) : "-",
       t.outflow > 0 ? formatCurrency(t.outflow) : "-",
-      formatCurrency(t.balance),
+      "Tidak tersedia",
     ]);
 
     pdf.addTable(detailHeaders, detailRows, {
@@ -100,14 +103,14 @@ async function exportCashFlowToExcel(data: CashFlowData): Promise<Blob> {
   excel.addRow(["IKHTISAR ARUS KAS"]);
   const summaryHeaders = ["Keterangan", "Jumlah"];
   const summaryRows = [
-    ["SALDO AWAL KAS & BANK", formatExcelCurrency(data.beginningCash)],
+    ["SALDO AWAL KAS & BANK", data.beginningCash === null ? "Tidak tersedia" : formatExcelCurrency(data.beginningCash)],
     ["Penerimaan Kas dari Pelanggan", formatExcelCurrency(data.inflowRevenue)],
     ["Penerimaan Kas Lainnya", formatExcelCurrency(data.inflowOther)],
     ["Pengeluaran Kas Pembelian Spare Part", -data.outflowParts], // Excel handles negative formatting natively
     ["Pengeluaran Kas Operasional & Beban", -data.outflowOperating],
     ["Pengeluaran Kas Lainnya", -data.outflowOther],
     ["KENAIKAN / (PENURUNAN) NETTO KAS", formatExcelCurrency(data.netChange)],
-    ["SALDO AKHIR KAS & BANK", formatExcelCurrency(data.endingCash)],
+    ["SALDO AKHIR KAS & BANK", data.endingCash === null ? "Tidak tersedia" : formatExcelCurrency(data.endingCash)],
   ];
   excel.addTable(summaryHeaders, summaryRows);
 
@@ -118,13 +121,13 @@ async function exportCashFlowToExcel(data: CashFlowData): Promise<Blob> {
     excel.addRow(["RINCIAN MUTASI KAS"]);
     const detailHeaders = ["Tanggal", "Keterangan", "Referensi", "Kategori", "Masuk", "Keluar", "Saldo"];
     const detailRows = data.transactions.map((t) => [
-      formatExcelDate(t.date),
+      formatReportDate(t.date),
       t.description,
       t.reference || "-",
       t.classification,
       t.inflow > 0 ? formatExcelCurrency(t.inflow) : 0,
       t.outflow > 0 ? formatExcelCurrency(t.outflow) : 0,
-      formatExcelCurrency(t.balance),
+      "Tidak tersedia",
     ]);
     excel.addTable(detailHeaders, detailRows);
   }
@@ -161,7 +164,7 @@ function exportCombinedFinancialReportToPDF(
   pdf.addText("IKHTISAR KEUANGAN", { bold: true });
   pdf.addSpacing(2);
 
-  const summaryHeaders = ["Total Pendapatan", "Total Pengeluaran", "Laba / Rugi Bersih", "Total Transaksi"];
+  const summaryHeaders = ["Total Pendapatan", "Total Pengeluaran", "Laba / Rugi Bersih", data.receipts ? "Pesanan Masuk (Terfilter)" : "Total Transaksi"];
   const summaryRows = [
     [
       formatCurrency(data.totalRevenue),
@@ -183,9 +186,17 @@ function exportCombinedFinancialReportToPDF(
   pdf.addSpacing(6);
 
   // Section 1: Revenue Transactions Table
-  pdf.addText("1. RINCIAN PENDAPATAN & PEMASUKAN", { bold: true });
+  pdf.addText(data.receipts ? "1. PENERIMAAN KAS DAN PESANAN MASUK" : "1. RINCIAN PENDAPATAN & PEMASUKAN", { bold: true });
   pdf.addSpacing(2);
 
+  if (data.receipts?.length) {
+    pdf.addText("Penerimaan Kas", { bold: true });
+    pdf.addTable(["Tanggal", "Referensi", "Keterangan", "Nominal"], data.receipts.map((t) => [
+      formatReportDate(t.date), t.reference ?? "-", t.description, formatCurrency(t.inflow),
+    ]), { footerRows: [["", "", "TOTAL", formatCurrency(data.totalRevenue)]] });
+  }
+
+  if (data.receipts) pdf.addText("Pesanan Masuk", { bold: true });
   const revenueHeaders = [
     "No",
     "Tanggal",
@@ -199,7 +210,7 @@ function exportCombinedFinancialReportToPDF(
 
   const revenueRows = data.orders.map((o, idx) => [
     idx + 1,
-    formatDate(o.date),
+    formatReportDate(o.date),
     o.id.slice(-8).toUpperCase(),
     o.customerName,
     `${o.vehicle} ${o.plateNumber ? `(${o.plateNumber})` : ""}`,
@@ -210,7 +221,7 @@ function exportCombinedFinancialReportToPDF(
 
   if (revenueRows.length > 0) {
     pdf.addTable(revenueHeaders, revenueRows, {
-      footerRows: [["", "", "", "", "", "", "TOTAL PENDAPATAN", formatCurrency(data.totalRevenue)]],
+      footerRows: data.receipts ? undefined : [["", "", "", "", "", "", "TOTAL PENDAPATAN", formatCurrency(data.totalRevenue)]],
       columnStyles: {
         0: { cellWidth: 12, halign: "center" },
         1: { cellWidth: 26, halign: "center" },
@@ -223,7 +234,7 @@ function exportCombinedFinancialReportToPDF(
       },
     });
   } else {
-    pdf.addText("Tidak ada transaksi pemasukan pada periode ini.");
+    pdf.addText(data.receipts ? "Tidak ada pesanan masuk." : "Tidak ada transaksi pemasukan pada periode ini.");
   }
 
   pdf.addSpacing(6);
@@ -235,7 +246,7 @@ function exportCombinedFinancialReportToPDF(
   const expenseHeaders = ["No", "Tanggal", "Deskripsi / Pengeluaran", "Kategori", "Sumber Dana", "Jumlah"];
   const expenseRows = data.expenses.map((e, idx) => [
     idx + 1,
-    formatDate(e.date),
+    formatReportDate(e.date),
     e.description,
     e.category,
     e.source,
@@ -288,7 +299,8 @@ async function exportCombinedFinancialReportToExcel(
     ["Total Pengeluaran (Expenses)", formatExcelCurrency(data.totalExpense)],
     ["Laba / (Rugi) Bersih (Net Income)", formatExcelCurrency(data.netIncome)],
     ["Status Keuangan", data.netIncome >= 0 ? "SURPLUS / PROFIT" : "DEFISIT / LOSS"],
-    ["Jumlah Transaksi Order", `${data.totalOrders} Transaksi`],
+    [data.receipts ? "Pesanan Masuk (Terfilter)" : "Jumlah Transaksi Order", `${data.totalOrders} Transaksi`],
+    ...(data.receipts ? [["Jumlah Penerimaan Kas", data.receipts.length]] : []),
     ["Jumlah Transaksi Pengeluaran", `${data.expenses.length} Transaksi`],
   ];
   excel.addTable(summaryHeaders, summaryRows);
@@ -321,10 +333,19 @@ async function exportCombinedFinancialReportToExcel(
 
   excel.setColumnWidths([30, 45, 25]);
 
+  if (data.receipts) {
+    excel.createSheet("Penerimaan Kas");
+    excel.addLetterhead(data.letterhead);
+    excel.addTitle("PENERIMAAN KAS", data.period);
+    excel.addTable(["Tanggal", "Referensi", "Keterangan", "Nominal"], data.receipts.map((t) => [
+      formatReportDate(t.date), t.reference ?? "-", t.description, formatExcelCurrency(t.inflow),
+    ]), { totals: ["", "", "TOTAL", formatExcelCurrency(data.totalRevenue)] });
+  }
+
   // Sheet 2: Pendapatan
-  excel.createSheet("Data Pendapatan");
+  excel.createSheet(data.receipts ? "Pesanan Masuk" : "Data Pendapatan");
   excel.addLetterhead(data.letterhead);
-  excel.addTitle("DAFTAR TRANSAKSI PENDAPATAN & PEMASUKAN", `Periode: ${data.period}`);
+  excel.addTitle(data.receipts ? "PESANAN MASUK" : "DAFTAR TRANSAKSI PENDAPATAN & PEMASUKAN", `Periode: ${data.period}`);
 
   const orderHeaders = [
     "No",
@@ -343,7 +364,7 @@ async function exportCombinedFinancialReportToExcel(
   const orderRows = data.orders.map((o, idx) => [
     idx + 1,
     o.id,
-    formatExcelDate(o.date),
+    formatReportDate(o.date),
     o.customerName,
     o.vehicle,
     o.plateNumber || "-",
@@ -355,7 +376,7 @@ async function exportCombinedFinancialReportToExcel(
   ]);
 
   excel.addTable(orderHeaders, orderRows, {
-    totals: ["", "", "", "", "", "", "", "", "", "TOTAL PENDAPATAN", formatExcelCurrency(data.totalRevenue)],
+    totals: data.receipts ? undefined : ["", "", "", "", "", "", "", "", "", "TOTAL PENDAPATAN", formatExcelCurrency(data.totalRevenue)],
   });
   excel.setColumnWidths([8, 25, 18, 25, 20, 15, 30, 20, 15, 15, 22]);
 
@@ -375,7 +396,7 @@ async function exportCombinedFinancialReportToExcel(
 
   const expRows = data.expenses.map((e, idx) => [
     idx + 1,
-    formatExcelDate(e.date),
+    formatReportDate(e.date),
     e.description,
     e.category,
     e.source,

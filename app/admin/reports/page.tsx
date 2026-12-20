@@ -1,6 +1,7 @@
 "use client";
 
 // 1. External Libraries
+import { reportDate } from "@/lib/finance/reportDay";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -55,25 +56,19 @@ import { exportCashFlow, exportCombinedFinancialReport } from "@/lib/export/repo
 import type { CashFlowData, CombinedFinancialExportData, LetterheadConfig } from "@/lib/export/types";
 
 interface OrderItem {
-  id: string;
   itemName: string;
-  quantity: number;
-  unitPrice: number;
-  totalPrice: number;
   itemType: string;
 }
 
 interface Order {
   id: string;
   custName: string;
-  custPhone: string;
   vehicle: string;
   plateNumber: string | null;
   status: string;
-  paymentMethod: string;
+  paymentMethods: string[];
   paymentStatus: string;
   totalPrice: number;
-  totalPaid: number;
   createdAt: string;
   orderItems: OrderItem[];
   mechanic?: { name: string } | null;
@@ -86,7 +81,7 @@ interface Expense {
   reference: string | null;
   amount: number;
   category: string;
-  categoryCode: string;
+  categoryCode: "PAYROLL" | "PARTS" | "OPERATING";
   source: string;
 }
 
@@ -94,24 +89,6 @@ interface IncomeStatementAccount {
   code: string;
   name: string;
   balance: number;
-}
-
-interface TrialBalanceAccount {
-  code: string;
-  name: string;
-  type: string;
-  debit: number;
-  credit: number;
-  balance: number;
-}
-
-interface BalanceSheetSection {
-  assets: IncomeStatementAccount[];
-  liabilities: IncomeStatementAccount[];
-  equity: IncomeStatementAccount[];
-  totalAsset: number;
-  totalLiability: number;
-  totalEquity: number;
 }
 
 interface CashFlowTransactionData {
@@ -122,11 +99,13 @@ interface CashFlowTransactionData {
   inflow: number;
   outflow: number;
   classification: string;
+  paymentType: string;
+  allocation: { service: number; part: number; other: number };
   balance: number;
 }
 
 interface CashFlowStatementData {
-  beginningCash: number;
+  beginningCash: number | null;
   inflowRevenue: number;
   inflowOther: number;
   totalInflow: number;
@@ -135,24 +114,18 @@ interface CashFlowStatementData {
   outflowOther: number;
   totalOutflow: number;
   netChange: number;
-  endingCash: number;
+  endingCash: number | null;
   transactions: CashFlowTransactionData[];
 }
 
 interface FinancialReportData {
-  trialBalance?: TrialBalanceAccount[];
   incomeStatement: {
-    period?: {
-      startDate?: string;
-      endDate?: string;
-    } | string;
     revenues: IncomeStatementAccount[];
     expenses: IncomeStatementAccount[];
     totalRevenue: number;
     totalExpense: number;
     netIncome: number;
   };
-  balanceSheet?: BalanceSheetSection;
   cashFlowStatement?: CashFlowStatementData;
 }
 
@@ -161,7 +134,6 @@ interface FinancialReportData {
  * Displays cash flow summary, revenue breakdown, and operational expenses.
  */
 export default function Page() {
-  const [isMounted, setIsMounted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -172,21 +144,11 @@ export default function Page() {
   const [companySettings, setCompanySettings] = useState<Partial<LetterheadConfig> | null>(null);
 
   // Filter States
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
+  const [date, setDate] = useState(() => reportDate());
+  const [loadedDate, setLoadedDate] = useState("");
+  const [reload, setReload] = useState(0);
   const [filterType, setFilterType] = useState<"ALL" | "SERVICE" | "PART" | "OTHER">("ALL");
   const [filterPaymentMethod, setFilterPaymentMethod] = useState<"ALL" | "CASH" | "TRANSFER" | "QRIS" | "CARD">("ALL");
-
-  useEffect(() => {
-    setIsMounted(true);
-    
-    // Set default dates: 1st of current month to today
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    
-    setStartDate(toLocalDateString(start));
-    setEndDate(toLocalDateString(now));
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,43 +166,30 @@ export default function Page() {
   }, []);
 
   useEffect(() => {
-    if (isMounted && startDate && endDate) {
-      fetchData(startDate, endDate);
-    }
-  }, [startDate, endDate, isMounted]);
-
-  async function fetchData(start?: string, end?: string) {
-    setLoading(true);
-    setError("");
-    try {
-      const queryStart = start !== undefined ? start : startDate;
-      const queryEnd = end !== undefined ? end : endDate;
-
-      const [reportsRes, opRes] = await Promise.all([
-        getFinancialReports(queryStart || undefined, queryEnd || undefined),
-        getOperationalReports(),
-      ]);
-
-      if (reportsRes.success && reportsRes.data) {
-        setReportData(reportsRes.data);
-      } else {
-        setError(reportsRes.error || "Gagal memuat laporan keuangan.");
-      }
-
-      if (opRes.success && opRes.data) {
-        setOrders(opRes.data.orders as Order[]);
-        setExpenses(opRes.data.expenses as Expense[]);
-      } else {
-        setError(opRes.error || "Gagal memuat laporan operasional.");
-      }
-
-    } catch (err) {
-      console.error(err);
-      setError("Terjadi kesalahan sistem.");
-    } finally {
-      setLoading(false);
-    }
-  }
+    if (!date) return;
+    let active = true;
+    void Promise.all([getFinancialReports(date), getOperationalReports(date)])
+      .then(([financial, operational]) => {
+        if (!active) return;
+        if (!financial.success || !operational.success || !financial.data || !operational.data) {
+          setError(financial.error || operational.error || "Gagal memuat laporan.");
+          return;
+        }
+        const data: FinancialReportData = financial.data;
+        setReportData(data);
+        setOrders(operational.data.orders);
+        setExpenses((data.cashFlowStatement?.transactions ?? []).filter((t) => t.outflow > 0).map((t) => ({
+          id: t.id, date: t.date, description: t.description, amount: t.outflow,
+          reference: t.reference ?? t.id, category: t.paymentType === "PAYROLL" ? "Gaji" : t.classification === "PARTS" ? "HPP Suku Cadang" : "Operasional",
+          categoryCode: t.paymentType === "PAYROLL" ? "PAYROLL" : t.classification === "PARTS" ? "PARTS" : "OPERATING",
+          source: "-",
+        })));
+        setLoadedDate(date);
+      })
+      .catch(() => { if (active) setError("Terjadi kesalahan sistem."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [date, reload]);
 
   // Formatting currency helper
   function formatIDR(val: number): string {
@@ -249,24 +198,21 @@ export default function Page() {
 
   // Reset Filters
   function handleResetFilters() {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    setStartDate(toLocalDateString(start));
-    setEndDate(toLocalDateString(now));
+    setDate(reportDate());
     setFilterType("ALL");
     setFilterPaymentMethod("ALL");
   }
 
   function handleRetry() {
-    fetchData(startDate, endDate);
+    setLoading(true);
+    setError("");
+    setReload((value) => value + 1);
   }
 
   // --- All useMemo hooks MUST be called before any early returns (Rules of Hooks) ---
 
   // --- Dynamic Filtering Logic (memoized) ---
   const filteredOrders = useMemo(() => orders.filter((order) => {
-    const orderDate = toLocalDateString(order.createdAt);
-    const inDateRange = (!startDate || orderDate >= startDate) && (!endDate || orderDate <= endDate);
 
     // Filter by type:
     // SERVICE: has only service items, PART: has only part items, OTHER: other
@@ -285,67 +231,28 @@ export default function Page() {
     // Filter by payment method
     let matchesPayment = true;
     if (filterPaymentMethod !== "ALL") {
-      matchesPayment = order.paymentMethod === filterPaymentMethod;
+      matchesPayment = order.paymentMethods.includes(filterPaymentMethod);
     }
 
-    return inDateRange && matchesType && matchesPayment;
-  }), [orders, startDate, endDate, filterType, filterPaymentMethod]);
+    return matchesType && matchesPayment;
+  }), [orders, filterType, filterPaymentMethod]);
 
-  const filteredExpenses = useMemo(() => expenses.filter((expense) => {
-    const expenseDate = toLocalDateString(expense.date);
-    const inDateRange = (!startDate || expenseDate >= startDate) && (!endDate || expenseDate <= endDate);
-    return inDateRange;
-  }), [expenses, startDate, endDate]);
+  const filteredExpenses = expenses;
+  const receipts = useMemo(() => reportData?.cashFlowStatement?.transactions.filter((t) => t.inflow > 0) ?? [], [reportData]);
 
-  // --- Metrics Calculations (memoized) ---
   const { totalRevenue, totalExpense, netProfit, completedTransactionsCount } = useMemo(() => {
-    const rev = filteredOrders.reduce((sum, o) => sum + o.totalPaid, 0);
-    const exp = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
+    const rev = reportData?.incomeStatement.totalRevenue ?? 0;
+    const exp = reportData?.incomeStatement.totalExpense ?? 0;
     return {
       totalRevenue: rev,
       totalExpense: exp,
       netProfit: rev - exp,
       completedTransactionsCount: filteredOrders.filter((o) => o.status === "COMPLETED" || o.status === "READY").length,
     };
-  }, [filteredOrders, filteredExpenses]);
+  }, [filteredOrders, reportData]);
 
   // --- Chart 1: Cash Flow Line Chart Data (memoized) ---
-  const cashFlowChartData = useMemo(() => {
-    const dailyDataMap: Record<string, { date: string; Pendapatan: number; Pengeluaran: number }> = {};
-    
-    // Fill all days between start and end date
-    if (startDate && endDate) {
-      const start = new Date(`${startDate}T00:00:00`);
-      const end = new Date(`${endDate}T00:00:00`);
-      for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
-        const dateStr = toLocalDateString(d);
-        const dateLabel = `${d.getDate()} ${d.toLocaleString("id-ID", { month: "short" })}`;
-        dailyDataMap[dateStr] = {
-          date: dateLabel,
-          Pendapatan: 0,
-          Pengeluaran: 0,
-        };
-      }
-    }
-
-    // Populate revenues
-    filteredOrders.forEach((o) => {
-      const dateStr = toLocalDateString(o.createdAt);
-      if (dailyDataMap[dateStr]) {
-        dailyDataMap[dateStr].Pendapatan += o.totalPaid;
-      }
-    });
-
-    // Populate expenses
-    filteredExpenses.forEach((e) => {
-      const dateStr = toLocalDateString(e.date);
-      if (dailyDataMap[dateStr]) {
-        dailyDataMap[dateStr].Pengeluaran += e.amount;
-      }
-    });
-
-    return Object.values(dailyDataMap);
-  }, [filteredOrders, filteredExpenses, startDate, endDate]);
+  const cashFlowChartData = [{ date: formatIndonesianDate(date), Pendapatan: totalRevenue, Pengeluaran: totalExpense }];
 
   // --- Chart 2: Donut Chart & Tables Data (memoized) ---
   const { serviceRevenue, partRevenue, otherRevenue, serviceTxCount, partTxCount, otherTxCount, categoryTotal, donutChartData } = useMemo(() => {
@@ -356,45 +263,14 @@ export default function Page() {
     let prtTx = 0;
     let othTx = 0;
 
-    filteredOrders.forEach((o) => {
-      let hasService = false;
-      let hasPart = false;
-
-      o.orderItems.forEach((item) => {
-        const val = item.totalPrice;
-        if (item.itemType === "service") {
-          svcRev += val;
-          hasService = true;
-        } else if (item.itemType === "part") {
-          prtRev += val;
-          hasPart = true;
-        } else {
-          othRev += val;
-        }
-      });
-
-      if (hasService && hasPart) {
-        svcTx++;
-        prtTx++;
-      } else if (hasPart) {
-        prtTx++;
-      } else if (hasService) {
-        svcTx++;
-      } else {
-        othTx++;
-      }
-    });
-
-    // Reconcile values to match actual cash receipts
-    const calcTotal = svcRev + prtRev + othRev;
-    if (totalRevenue > calcTotal && calcTotal > 0) {
-      const diff = totalRevenue - calcTotal;
-      svcRev += diff * 0.6;
-      prtRev += diff * 0.3;
-      othRev += diff * 0.1;
-    } else if (calcTotal === 0 && totalRevenue > 0) {
-      svcRev = totalRevenue;
-      svcTx = filteredOrders.length;
+    for (const payment of reportData?.cashFlowStatement?.transactions ?? []) {
+      const { service, part, other } = payment.allocation;
+      svcRev += service;
+      prtRev += part;
+      othRev += other;
+      if (service > 0) svcTx++;
+      if (part > 0) prtTx++;
+      if (other > 0) othTx++;
     }
 
     const catTotal = svcRev + prtRev + othRev;
@@ -421,36 +297,28 @@ export default function Page() {
       categoryTotal: catTotal,
       donutChartData: donut,
     };
-  }, [filteredOrders, totalRevenue]);
+  }, [reportData]);
 
   // --- Expenses breakdown (memoized) ---
-  const { purchasePartExpense, purchasePartCount, operationalExpense, operationalCount, salaryExpense, salaryCount, otherExpense, otherCount } = useMemo(() => {
+  const { purchasePartExpense, purchasePartCount, operationalExpense, operationalCount, salaryExpense, salaryCount } = useMemo(() => {
     let purchasePartExpense = 0;
     let purchasePartCount = 0;
     let operationalExpense = 0;
     let operationalCount = 0;
     let salaryExpense = 0;
     let salaryCount = 0;
-    let otherExpense = 0;
-    let otherCount = 0;
 
     filteredExpenses.forEach((e) => {
-      const desc = e.description.toLowerCase();
-      const cat = e.category.toLowerCase();
       const amt = e.amount;
-
-      if (desc.includes("gaji") || desc.includes("payroll") || desc.includes("komisi") || cat.includes("gaji") || cat.includes("komisi")) {
+      if (e.categoryCode === "PAYROLL") {
         salaryExpense += amt;
         salaryCount++;
-      } else if (desc.includes("spare") || desc.includes("part") || desc.includes("suku cadang") || cat.includes("spare") || cat.includes("part")) {
+      } else if (e.categoryCode === "PARTS") {
         purchasePartExpense += amt;
         purchasePartCount++;
-      } else if (desc.includes("operasional") || desc.includes("listrik") || desc.includes("air") || cat.includes("operasional")) {
+      } else {
         operationalExpense += amt;
         operationalCount++;
-      } else {
-        otherExpense += amt;
-        otherCount++;
       }
     });
 
@@ -461,18 +329,17 @@ export default function Page() {
       operationalCount,
       salaryExpense,
       salaryCount,
-      otherExpense,
-      otherCount,
     };
   }, [filteredExpenses]);
 
   // --- Memoized Export Data ---
   const combinedExportData = useMemo<CombinedFinancialExportData>(() => ({
-    period: `${formatIndonesianDate(startDate)} - ${formatIndonesianDate(endDate)}`,
+    period: `${formatIndonesianDate(date)}`,
     totalRevenue,
     totalExpense,
     netIncome: netProfit,
     totalOrders: filteredOrders.length,
+    receipts,
     orders: filteredOrders.map((o) => ({
       id: o.id,
       date: o.createdAt,
@@ -482,7 +349,7 @@ export default function Page() {
       serviceType: o.orderItems?.map((item) => item.itemName).join(", ") || "Lain-lain",
       mechanic: o.mechanic?.name || "-",
       status: o.status,
-      paymentMethod: o.paymentMethod,
+      paymentMethod: o.paymentMethods.join(", ") || "-",
       paymentStatus: o.paymentStatus,
       totalAmount: o.totalPrice,
     })),
@@ -508,14 +375,14 @@ export default function Page() {
         }
       : undefined,
     letterhead: companySettings || undefined,
-  }), [filteredOrders, filteredExpenses, totalRevenue, totalExpense, netProfit, startDate, endDate, reportData, companySettings]);
+  }), [receipts, filteredOrders, filteredExpenses, totalRevenue, totalExpense, netProfit, date, reportData, companySettings]);
 
   const cashFlowExportData = useMemo<CashFlowData | null>(() => {
     if (!reportData?.cashFlowStatement) {
       return null;
     }
     return {
-      period: `${formatIndonesianDate(startDate)} - ${formatIndonesianDate(endDate)}`,
+      period: `${formatIndonesianDate(date)}`,
       beginningCash: reportData.cashFlowStatement.beginningCash,
       inflowRevenue: reportData.cashFlowStatement.inflowRevenue,
       inflowOther: reportData.cashFlowStatement.inflowOther,
@@ -537,10 +404,10 @@ export default function Page() {
       })),
       letterhead: companySettings || undefined,
     };
-  }, [reportData, startDate, endDate, companySettings]);
+  }, [reportData, date, companySettings]);
 
   // --- Early returns (after all hooks) ---
-  if (loading || !isMounted) {
+  if (!error && (loading || loadedDate !== date)) {
     return (
       <div className="flex items-center justify-center h-screen bg-background">
         <RefreshCw className="h-8 w-8 animate-spin text-primary" />
@@ -551,7 +418,11 @@ export default function Page() {
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-background gap-4">
-        <p className="text-destructive font-medium">{error}</p>
+        <p role="alert" className="text-destructive font-medium">{error}</p>
+        <Label htmlFor="retry-report-date">Tanggal (WIB)</Label>
+        <Input id="retry-report-date" className="w-auto" type="date" value={date} onChange={(event) => {
+          if (event.target.value && event.target.value !== date) { setError(""); setDate(event.target.value); }
+        }} />
         <Button
           onClick={handleRetry}
           variant="outline"
@@ -588,7 +459,7 @@ export default function Page() {
             <div className="flex flex-wrap items-center gap-3 shrink-0">
               {cashFlowExportData && (
                 <ExportButton
-                  title={`Laporan_Arus_Kas_${startDate}_to_${endDate}`}
+                  title={`Laporan_Arus_Kas_${date}`}
                   label="Unduh Arus Kas"
                   variant="outline"
                   tooltip="Unduh Laporan Mutasi & Arus Kas"
@@ -603,7 +474,7 @@ export default function Page() {
               )}
 
               <ExportButton
-                title={`Laporan_Keuangan_${startDate}_to_${endDate}`}
+                title={`Laporan_Keuangan_${date}`}
                 label="Unduh Laporan Keuangan"
                 variant="default"
                 tooltip="Unduh Rekap Laporan Pendapatan & Pengeluaran"
@@ -624,7 +495,7 @@ export default function Page() {
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Total Pendapatan</p>
                   <h3 className="text-2xl font-extrabold text-foreground mt-1">{formatIDR(totalRevenue)}</h3>
                   <p className="text-xs text-muted-foreground mt-1.5">
-                    {filteredOrders.length} transaksi masuk
+                    {receipts.length} penerimaan kas
                   </p>
                 </div>
                 <div className="h-12 w-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 flex items-center justify-center">
@@ -687,25 +558,16 @@ export default function Page() {
             <div className="flex flex-col sm:flex-row gap-3 flex-1">
               {/* Start Date */}
               <div className="flex-1 space-y-1">
-                <Label className="text-xs font-bold text-muted-foreground">Mulai Tanggal</Label>
+                <Label htmlFor="report-date" className="text-xs font-bold text-muted-foreground">Tanggal (WIB)</Label>
                 <Input
                   type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  id="report-date"
+                  value={date}
+                  onChange={(e) => { if (e.target.value) setDate(e.target.value); }}
                   className="bg-background border-input h-10 text-xs rounded-lg shadow-sm"
                 />
               </div>
 
-              {/* End Date */}
-              <div className="flex-1 space-y-1">
-                <Label className="text-xs font-bold text-muted-foreground">Sampai Tanggal</Label>
-                <Input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="bg-background border-input h-10 text-xs rounded-lg shadow-sm"
-                />
-              </div>
             </div>
 
             {/* Dropdown 1: Transaction Type */}
@@ -754,8 +616,9 @@ export default function Page() {
                 className="h-10 px-4 rounded-lg flex items-center gap-2 border-input shadow-sm text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <RefreshCw className="h-4 w-4" />
-                Reset
+                Hari Ini
               </Button>
+              <Button variant="outline" onClick={handleRetry}>Muat Ulang</Button>
             </div>
           </div>
 
@@ -902,7 +765,7 @@ export default function Page() {
               subtitle="Komposisi kategori pendapatan dan riwayat transaksi order/servis masuk"
               badge={
                 <Badge variant="outline" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 border-emerald-200/60 font-bold w-fit">
-                  {filteredOrders.length} Transaksi Masuk ({formatIDR(totalRevenue)})
+                  {receipts.length} Penerimaan Kas ({formatIDR(totalRevenue)})
                 </Badge>
               }
             />
@@ -1010,7 +873,7 @@ export default function Page() {
                       </tr>
                       <tr className="bg-muted/30 border-t border-border font-extrabold text-foreground">
                         <td className="px-5 py-3">Total</td>
-                        <td className="px-5 py-3 text-center">{filteredOrders.length} transaksi</td>
+                        <td className="px-5 py-3 text-center">{receipts.length} transaksi</td>
                         <td className="px-5 py-3 text-right text-primary">{formatIDR(totalRevenue)}</td>
                       </tr>
                     </tbody>
@@ -1022,8 +885,8 @@ export default function Page() {
             {/* Income Transactions Table */}
             <Card className="border border-border bg-card shadow-sm rounded-xl overflow-hidden">
               <CardHeader className="p-5 border-b border-border/60">
-                <CardTitle className="text-base font-bold text-foreground">Daftar Transaksi Pemasukan (Pendapatan)</CardTitle>
-                <CardDescription className="text-xs mt-0.5">Daftar semua pesanan/servis masuk pada periode terpilih</CardDescription>
+                <CardTitle className="text-base font-bold text-foreground">Pesanan Masuk</CardTitle>
+                <CardDescription className="text-xs mt-0.5">Pesanan dibuat pada tanggal terpilih. Filter hanya berlaku untuk daftar ini. Metode bayar mencakup pembayaran pada tanggal yang dipilih.</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="overflow-x-auto">
@@ -1059,7 +922,7 @@ export default function Page() {
                             </td>
                             <td className="px-5 py-3 text-center">
                               <Badge variant="outline" className="bg-muted font-bold text-[10px] py-0.5 px-2">
-                                {o.paymentMethod}
+                                {o.paymentMethods.join(", ") || "-"}
                               </Badge>
                             </td>
                             <td className="px-5 py-3 text-center">
@@ -1074,22 +937,22 @@ export default function Page() {
                               </Badge>
                             </td>
                             <td className="px-5 py-3 text-right text-foreground font-bold">
-                              {formatIDR(o.totalPaid)}
+                              {formatIDR(o.totalPrice)}
                             </td>
                           </tr>
                         ))
                       ) : (
                         <tr>
                           <td colSpan={7} className="px-5 py-10 text-center text-muted-foreground font-semibold">
-                            Tidak ada transaksi pemasukan pada periode ini
+                            Tidak ada pesanan masuk
                           </td>
                         </tr>
                       )}
                       <tr className="bg-muted/30 border-t border-border font-extrabold text-foreground">
-                        <td colSpan={5} className="px-5 py-3">Total Pemasukan Kas</td>
+                        <td colSpan={5} className="px-5 py-3">Jumlah Pesanan</td>
                         <td className="px-5 py-3 text-center text-muted-foreground">{filteredOrders.length} transaksi</td>
                         <td className="px-5 py-3 text-right text-emerald-600 dark:text-emerald-400">
-                          {formatIDR(totalRevenue)}
+                          ?
                         </td>
                       </tr>
                     </tbody>
@@ -1158,15 +1021,6 @@ export default function Page() {
                       <td className="px-5 py-3 text-center text-muted-foreground">{salaryCount} transaksi</td>
                       <td className="px-5 py-3 text-right text-foreground">{formatIDR(salaryExpense)}</td>
                     </tr>
-                    {otherExpense > 0 && (
-                      <tr className="hover:bg-muted/10 font-semibold">
-                        <td className="px-5 py-3 flex items-center gap-2">
-                          <Layers className="h-4 w-4 text-muted-foreground" /> Lain-lain
-                        </td>
-                        <td className="px-5 py-3 text-center text-muted-foreground">{otherCount} transaksi</td>
-                        <td className="px-5 py-3 text-right text-foreground">{formatIDR(otherExpense)}</td>
-                      </tr>
-                    )}
                     <tr className="bg-muted/30 border-t border-border font-extrabold text-foreground">
                       <td className="px-5 py-3">Total</td>
                       <td className="px-5 py-3 text-center">{filteredExpenses.length} transaksi</td>
@@ -1181,7 +1035,7 @@ export default function Page() {
             <Card className="border border-border bg-card shadow-sm rounded-xl overflow-hidden">
               <CardHeader className="p-5 border-b border-border/60">
                 <CardTitle className="text-base font-bold text-foreground">Daftar Transaksi Pengeluaran</CardTitle>
-                <CardDescription className="text-xs mt-0.5">Daftar semua pengeluaran operasional, payroll, dan persediaan pada periode terpilih</CardDescription>
+                <CardDescription className="text-xs mt-0.5">Pengeluaran yang dicatat pada tanggal terpilih, termasuk gaji dan HPP.</CardDescription>
               </CardHeader>
               <CardContent className="p-0">
                 <div className="overflow-x-auto">
@@ -1253,7 +1107,7 @@ export default function Page() {
                 <CardContent className="p-5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Saldo Awal Kas & Bank</p>
                   <h3 className="text-xl font-extrabold text-foreground mt-1">
-                    {formatIDR(reportData?.cashFlowStatement?.beginningCash || 0)}
+                    {"Tidak tersedia"}
                   </h3>
                 </CardContent>
               </Card>
@@ -1277,7 +1131,7 @@ export default function Page() {
                 <CardContent className="p-5">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">Saldo Akhir Kas & Bank</p>
                   <h3 className="text-xl font-extrabold text-blue-600 mt-1">
-                    {formatIDR(reportData?.cashFlowStatement?.endingCash || 0)}
+                    {"Tidak tersedia"}
                   </h3>
                 </CardContent>
               </Card>
@@ -1350,7 +1204,7 @@ export default function Page() {
                 <CardContent className="p-5 space-y-4 text-xs font-semibold">
                   <div className="flex justify-between border-b pb-2 text-foreground font-bold">
                     <span>SALDO AWAL KAS & BANK</span>
-                    <span>{formatIDR(reportData?.cashFlowStatement?.beginningCash || 0)}</span>
+                    <span>{"Tidak tersedia"}</span>
                   </div>
 
                   <div className="space-y-2">
@@ -1398,7 +1252,7 @@ export default function Page() {
 
                   <div className="flex justify-between pt-3 border-t-2 border-double border-foreground text-foreground font-extrabold text-sm">
                     <span>SALDO AKHIR KAS & BANK</span>
-                    <span className="text-primary">{formatIDR(reportData?.cashFlowStatement?.endingCash || 0)}</span>
+                    <span className="text-primary">{"Tidak tersedia"}</span>
                   </div>
                 </CardContent>
               </Card>
@@ -1462,7 +1316,7 @@ export default function Page() {
                               {t.outflow > 0 ? formatIDR(t.outflow) : "-"}
                             </td>
                             <td className="px-4 py-2 text-right text-foreground font-bold">
-                              {formatIDR(t.balance)}
+                              Tidak tersedia
                             </td>
                           </tr>
                         ))
@@ -1519,39 +1373,9 @@ function SectionHeader({ icon, iconBg, title, subtitle, badge }: SectionHeaderPr
 }
 
 // Helper function for Indonesian date formatting
-function formatIndonesianDate(dateString?: string | Date | null): string {
-  if (!dateString) {
-    return "-";
-  }
-  const date = new Date(dateString);
-  if (isNaN(date.getTime())) {
-    return "-";
-  }
-  
-  const months = [
-    "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-    "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-  ];
-  
-  const day = date.getDate();
-  const month = months[date.getMonth()];
-  const year = date.getFullYear();
-  return `${day} ${month} ${year}`;
+function formatIndonesianDate(value?: string | Date | null): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "-";
+  return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long" }).format(date);
 }
-
-// Helper function to format Date object to YYYY-MM-DD in local time
-function toLocalDateString(dateInput: string | Date | null | undefined): string {
-  if (!dateInput) {
-    return "";
-  }
-  const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
-  if (isNaN(d.getTime())) {
-    return "";
-  }
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-

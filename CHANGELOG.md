@@ -12,14 +12,23 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
+* Owner dapat membuka Pelayanan dari menu desktop dan seluler serta menambah, mengedit, dan memproses pesanan seperti Admin tanpa berganti akun.
+* Laporan keuangan khusus Owner dan ekspor PDF/Excel kini menggunakan satu tanggal WIB, bukan rentang tanggal. Periode grafik dashboard dan payroll tidak berubah.
+
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
 
 ### Fixed
 
+- Log pesanan dan pembayaran mencatat identitas dan peran pelaku dari sesi, bukan label Admin tetap.
+- Rekap menghitung cicilan pada tanggal pembayaran dan memisahkan pesanan masuk dari penerimaan kas. Pemasukan lain, gaji, dan HPP mengikuti klasifikasi transaksi. Saldo historis yang belum dihitung ditandai **Tidak tersedia**.
+- Filter metode bayar menggunakan pembayaran pada tanggal terpilih, termasuk beberapa metode untuk satu pesanan, tanpa mengubah total kas harian.
+
 - Memperbaiki error `Cannot read properties of undefined (reading 'slice')` pada riwayat pekerjaan dashboard karyawan. Server Action `getEmployeeDetail()` di [`lib/actions/employees.ts`](lib/actions/employees.ts) kini mengambil `custName` dari order dan menyertakan `order.id` serta `order.custName` pada setiap entri `orderFees`, baik fee eksplisit dari item order maupun komisi hasil perhitungan. [`EmployeeDashboardClient.tsx`](app/employee/EmployeeDashboardClient.tsx) dapat menampilkan ID singkat order dan nama pelanggan dengan data yang lengkap.
 
 ### Documentation
+
+* Memperbarui [panduan akses Owner dan rekap harian](README.md), termasuk contoh cicilan lintas hari dan perbedaan dengan grafik dashboard.
 
 * Memperbarui deskripsi dashboard admin, definisi pendapatan grafik, perilaku pemuatan data, dan catatan ketidaksesuaian kode lama di [README.md](README.md).
 

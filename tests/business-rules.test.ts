@@ -6,6 +6,7 @@ import {
   calculatePeriodFinancialActivity,
   isCogsPayment,
 } from "../lib/finance/reportCalculations.ts";
+import { reportDate, reportDay } from "../lib/finance/reportDay.ts";
 import { formatOrderNo } from "../lib/utils.ts";
 import { expenseSchema } from "../lib/validations/expense.ts";
 import {
@@ -255,4 +256,34 @@ test("operational payment validation rejects inactive bank accounts", () => {
   });
   assert.equal(insufficientResult.isValid, false);
   assert.match(insufficientResult.error!, /tidak mencukupi/);
+});
+
+test("daily WIB report rejects invalid dates and reconciles cross-day instalments", () => {
+  const day = reportDay("2026-12-21");
+  assert.ok(day);
+  assert.equal(day.gte.toISOString(), "2026-12-20T17:00:00.000Z");
+  assert.equal(day.lt.toISOString(), "2026-12-21T17:00:00.000Z");
+  assert.equal(reportDate(day.gte), "2026-12-21");
+  assert.equal(reportDay("2026-12-31")?.lt.toISOString(), "2026-12-31T17:00:00.000Z");
+  assert.ok(reportDay("2024-02-29"));
+  for (const invalid of ["2025-02-29", "", null, 20261221, "2026-12-21/2026-12-22"]) {
+    assert.equal(reportDay(invalid), null);
+  }
+  const rows = [
+    { id: "old", offset: -1, amount: 100_000, type: "ORDER_PAYMENT" },
+    { id: "a", offset: 0, amount: 500_000, type: "ORDER_PAYMENT" },
+    { id: "b", offset: 43_200_000, amount: 1_000_000, type: "ORDER_PAYMENT" },
+    { id: "expense", offset: 54_000_000, amount: 150_000, type: "EXPENSE" },
+    { id: "payroll", offset: 57_600_000, amount: 100_000, type: "PAYROLL" },
+    { id: "income", offset: 86_399_999, amount: 300_000, type: "INCOME" },
+    { id: "next", offset: 86_400_000, amount: 700_000, type: "ORDER_PAYMENT" },
+  ].filter(({ offset }) => {
+    const date = new Date(day.gte.getTime() + offset);
+    return date >= day.gte && date < day.lt;
+  });
+  assert.deepEqual(rows.map(({ id }) => id), ["a", "b", "expense", "payroll", "income"]);
+  const activity = calculatePeriodFinancialActivity(rows);
+  assert.equal(activity.periodRevenue, 1_800_000);
+  assert.equal(activity.periodExpense, 250_000);
+  assert.equal(activity.periodRevenue - activity.periodExpense, 1_550_000);
 });

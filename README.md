@@ -10,7 +10,7 @@ Isi variabel server berikut, lalu mulai ulang aplikasi. Jangan masukkan token ke
 
 Konfirmasi booking dan penyelesaian servis memicu pesan otomatis. Gunakan **Kirim Estimasi**
 untuk menyimpan rincian sebelum pengerjaan, tanpa memotong stok atau mencatat komisi.
-Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
+Owner atau Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
 Jika langsung dikerjakan, rincian biaya tetap dikirim. Rincian yang sama tidak dikirim
 ulang otomatis setelah diterima gateway.
 
@@ -54,11 +54,13 @@ Dashboard juga menampilkan diagram status order (Menunggu, Diproses, Selesai), l
 
 **Catatan kepatuhan kode:** halaman dashboard masih memiliki penggunaan `any` dan pengambilan data melalui `useEffect` dari implementasi lama. Keduanya belum memenuhi pedoman tipe data dan pengambilan data di server, sehingga halaman secara keseluruhan belum dapat dinyatakan sepenuhnya sesuai coding guideline. Tindak lanjutnya adalah memperjelas tipe data serta memindahkan pengambilan data awal ke server dengan interaktivitas grafik di komponen klien.
 
-### 2. Manajemen Order (`/admin/orders`)
+### 2. Manajemen Order dan Pelayanan (`/admin/pelayanan`)
+
+Owner dan Admin dapat membuka **Pelayanan** dari menu desktop atau seluler. Alamat lama `/admin/orders` mengarah ke halaman ini. Owner dapat menambah dan mengedit pesanan, memproses servis, serta mencatat pembayaran dengan akun sendiri. Log pesanan dan pembayaran mencatat identitas serta peran pengguna yang melakukan tindakan. Laporan keuangan dan pengelolaan akun pengguna tetap khusus Owner.
 
 Modul Manajemen Order adalah inti dari operasional bengkel yang menangani seluruh siklus hidup servis kendaraan. Halaman ini menampilkan daftar semua order dalam format tabel yang dapat difilter berdasarkan status (Pending, Estimated, Confirmed, Queue, In Progress, Ready, Completed, Cancelled) dan dapat dicari berdasarkan nama pelanggan, nomor plat, atau keluhan.
 
-Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Sistem kemudian memproses order melalui dialog estimasi dimana admin dapat menambahkan item jasa dan sparepart, memilih mekanik yang bertugas, dan menghitung total biaya secara otomatis. Sparepart yang dipilih akan otomatis mengurangi stok inventori.
+Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Sistem kemudian memproses order melalui dialog estimasi tempat Owner atau Admin dapat menambahkan item jasa dan sparepart, memilih mekanik yang bertugas, dan menghitung total biaya secara otomatis. Sparepart yang dipilih akan otomatis mengurangi stok inventori.
 
 Setiap order memiliki tracking pembayaran terintegrasi yang mendukung pembayaran parsial, memungkinkan pelanggan membayar secara bertahap. Status pembayaran (Unpaid, Partial, Paid) ditampilkan dengan badge visual yang jelas. Sistem juga mencatat fee mekanik secara otomatis berdasarkan commission rate yang telah dikonfigurasi untuk setiap karyawan.
 
@@ -98,20 +100,22 @@ Halaman Expenses mengelola seluruh pengeluaran operasional bengkel seperti pembe
 
 Setiap expense yang dicatat diproses secara atomik dalam transaksi database: memvalidasi keaktifan rekening dan kecukupan saldo, memotong saldo akun Kas/Bank terkait (`Account.currentBalance`), serta mencatat mutasi pada tabel `Payment` berelasi dengan `bankAccountId`. Jika data pengeluaran dihapus, sistem secara otomatis mengembalikan (*restore*) saldo ke rekening/kas terkait sebelum menghapus record pembayaran. Tabel pengeluaran menampilkan histori lengkap dengan kolom sumber dana, filter, dan pencarian. Dashboard expense menampilkan total pengeluaran dan breakdown per kategori.
 
-### 9. Laporan Keuangan (`/admin/reports`)
+### 9. Laporan Keuangan Harian (`/admin/reports`)
 
-Modul Laporan Keuangan menyajikan insight keuangan komprehensif berbasis periode (rentang tanggal) untuk mendukung pengawasan dan pengambilan keputusan bisnis pemilik (Owner).
+Hanya **Owner** yang dapat membuka [Laporan Keuangan](app/admin/reports/page.tsx). Pilih satu **Tanggal (WIB)** untuk melihat rekap sejak pukul 00.00 hingga sebelum pukul 00.00 hari berikutnya. Halaman dibuka pada tanggal hari ini. Gunakan **Hari Ini** untuk kembali ke tanggal sekarang dan mengatur ulang filter, atau **Muat Ulang** untuk memperbarui data tanggal terpilih.
 
-Halaman ini didesain dalam format **1 halaman utuh (Single-Page Report)** yang menyajikan 4 bagian analisis secara berurutan:
-1. **Ikhtisar Laba Rugi (Income Statement)**: Menyajikan tabel saldo seluruh akun pendapatan (401 Jasa Servis & 402 Penjualan Sparepart) dan akun beban (501 Beban Gaji, 502 Operasional, 511 HPP) yang direkonsiliasi dinamis per periode, serta kartu kalkulasi laba bersih (*profit/loss*).
-2. **Laporan Pendapatan (Pemasukan)**: Menyajikan grafik donat persentase pendapatan per kategori (jasa servis dan sparepart) serta tabel riwayat seluruh transaksi pesanan/pemasukan pelanggan terperinci.
-3. **Laporan Pengeluaran (Beban & Biaya)**: Menyajikan tabel rincian klasifikasi pengeluaran (pembelian sparepart, operasional, gaji karyawan/payroll) serta daftar transaksi pengeluaran kas rinci.
-4. **Laporan Arus Kas (Cash Flow Statement) & Rekening**: Menyajikan kartu metrik saldo (saldo awal, kas masuk, kas keluar, saldo akhir), grafik garis arus kas harian, tabel mutasi kas kronologis, serta manajemen rekening kas/bank (`BankAccountsManager`).
+| Bagian | Dasar perhitungan |
+| --- | --- |
+| Laba rugi | Pendapatan dikurangi pengeluaran yang tercatat pada hari tersebut. |
+| Pendapatan | Pembayaran pesanan, termasuk cicilan, dan pemasukan lain. Grafik memisahkan jasa, suku cadang, dan pendapatan lain. |
+| Pengeluaran | Biaya operasional, gaji, dan harga pokok penjualan (HPP). HPP dihitung satu kali. |
+| Arus kas | Penerimaan pelanggan, penerimaan lain, pengeluaran, dan perubahan kas bersih. Saldo awal, saldo akhir, dan saldo per mutasi ditandai **Tidak tersedia** karena saldo historis belum dihitung. |
 
-Halaman ini dilengkapi fitur ekspor terpadu ber-kop surat resmi otomatis (mengambil nama bengkel, alamat lengkap, dan kontak telepon dari menu Pengaturan Bengkel / `SystemConfig`):
-- **Unduh Laporan Keuangan**: Mengunduh seluruh rincian transaksi pendapatan dan pengeluaran beserta ringkasan laba rugi ke dalam **1 file sekaligus** (tersedia format PDF resmi ber-kop surat dinamis dan Excel multi-sheet).
-- **Unduh Arus Kas**: Mengunduh dokumen laporan arus kas dan mutasi saldo kas/bank ber-kop surat dinamis ke format PDF dan Excel.
-- **Cetak PDF**: Fitur cetak langsung (*direct print*) via hidden iframe tanpa menyertakan elemen layout navigasi web.
+**Pesanan Masuk** mengikuti tanggal pembuatan pesanan, sedangkan pendapatan mengikuti tanggal pembayaran. Contohnya, pesanan yang dibuat Senin dan dicicil Rp500.000 pada Selasa muncul di daftar pesanan Senin. Rp500.000 masuk ke pendapatan Selasa. Grafik dashboard dapat berbeda karena mengelompokkan pesanan lunas berdasarkan tanggal pembuatan, bukan tanggal pembayaran. Pilihan 7 dan 30 hari di dashboard tidak berubah.
+
+Filter jenis dan metode bayar hanya berlaku untuk daftar pesanan dan bagian pesanan di ekspor, bukan total keuangan harian. Metode bayar diambil dari pembayaran pada tanggal terpilih. Pesanan yang dibayar sebagian secara tunai dan sebagian lewat QRIS pada hari yang sama cocok dengan kedua filter.
+
+**Unduh Laporan Keuangan** mengekspor ringkasan laba rugi, penerimaan kas, pesanan masuk, dan pengeluaran. **Unduh Arus Kas** mengekspor ringkasan arus kas dan rincian mutasi. Keduanya tersedia dalam PDF dan Excel dengan kop bengkel dan tanggal terpilih. Jika pemuatan gagal, pilih **Coba Lagi** sebelum mengunduh.
 
 ### 10. Settings & Konfigurasi (`/admin/settings`)
 

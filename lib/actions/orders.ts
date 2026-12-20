@@ -345,8 +345,8 @@ export async function finishOrder(orderId: string) {
         title: "Order Finished",
         details: `Order #${order.id.slice(-6)} marked as READY.`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
     
     return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
@@ -402,8 +402,8 @@ export async function closeOrder(orderId: string) {
         title: "Order Completed",
         details: `Order #${order.id.slice(-6)} closed (Handover complete).`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
     
     return { success: true, order: serializeOrder(order) };
@@ -510,8 +510,8 @@ export async function confirmOrder(orderId: string) {
         title: "Order Confirmed",
         details: `Order confirmed.`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
     
     return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
@@ -583,8 +583,8 @@ export async function updateOrderStatus(
         title: "Status Updated",
         details: `Order status changed to ${newStatus}`,
         metadata: { orderId: order.id, status: newStatus },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
     
     return { success: true, order: serializeOrder(order), notice: await notifyCustomer(order) };
@@ -788,8 +788,8 @@ export async function createOrder(data: CreateOrderInput) {
         title: "Order Created",
         details: `New order created for ${data.custName} (${data.vehicle})`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
 
     return { success: true, order: serializeOrder(order) };
@@ -838,8 +838,8 @@ export async function updateOrder(orderId: string, data: Partial<CreateOrderInpu
         title: "Order Updated",
         details: `Order updated by admin.`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
 
     return { success: true, order: serializeOrder(order) };
@@ -878,8 +878,8 @@ export async function cancelOrder(orderId: string) {
         title: "Booking Cancelled",
         details: `Booking #${order.id.slice(-6)} has been cancelled.`,
         metadata: { orderId: order.id },
-        userName: "Admin",
-        role: "ADMIN"
+        userName: session.user?.employeeName || session.user?.email || "-",
+        role: session.user?.role || "-"
       });
 
     return { success: true, order: serializeOrder(order) };
