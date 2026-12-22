@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/Button";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 
 interface MenuItem {
   href: string;

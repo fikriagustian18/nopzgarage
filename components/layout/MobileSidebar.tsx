@@ -28,7 +28,7 @@ import {
   SheetTrigger,
   SheetTitle,
 } from "@/components/ui/Sheet";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 
 interface MenuItem {
   href: string;

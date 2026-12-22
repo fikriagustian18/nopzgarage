@@ -1,6 +1,9 @@
 // app/admin/orders/kanban/page.tsx
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -48,6 +51,9 @@ type KanbanColumn = "PENDING" | "IN_PROGRESS" | "WAITING_FOR_PAYMENT" | "READY";
 const KANBAN_COLUMNS: KanbanColumn[] = ["PENDING", "IN_PROGRESS", "WAITING_FOR_PAYMENT", "READY"];
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER", "ADMIN"]);
+
   const router = useRouter();
   const [orders, setOrders] = useState<KanbanOrder[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -143,9 +149,9 @@ export default function Page() {
           <h1 className="text-xl font-bold text-foreground">Kanban Board</h1>
         </div>
         <div className="flex gap-2">
-          <Button onClick={() => setCreateDialogOpen(true)} className="gap-2">
+          {canMutate && <Button onClick={() => setCreateDialogOpen(true)} className="gap-2">
             <Plus className="h-4 w-4" /> Order Baru
-          </Button>
+          </Button>}
         </div>
       </header>
 
@@ -204,12 +210,12 @@ export default function Page() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                               {column === "PENDING" && (
-                                <DropdownMenuItem onClick={() => {
+                                (canMutate && <DropdownMenuItem onClick={() => {
                                   setSelectedOrder(order);
                                   setProcessDialogOpen(true);
                                 }}>
                                   <Wrench className="h-3 w-3 mr-2" /> Proses Estimasi
-                                </DropdownMenuItem>
+                                </DropdownMenuItem>)
                               )}
                               <DropdownMenuItem onClick={() => router.push(`/admin/pelayanan?search=ORD-${order.id.slice(-6).toUpperCase()}`)}>
                                 Lihat Detail
@@ -271,21 +277,21 @@ export default function Page() {
       {/* Dialogs */}
       <Toaster />
       {selectedOrder && (
-        <ProcessOrderDialog
+        (canMutate && <ProcessOrderDialog
           key={selectedOrder.id + String(processDialogOpen)}
           open={processDialogOpen}
           onOpenChange={setProcessDialogOpen}
           order={selectedOrder}
           onSuccess={fetchOrders}
-        />
+        />)
       )}
       
-      <OrderDialog
+      {canMutate && <OrderDialog
         open={createDialogOpen}
         onOpenChange={setCreateDialogOpen}
         mode="create"
         onSuccess={fetchOrders}
-      />
+      />}
     </div>
   );
 }

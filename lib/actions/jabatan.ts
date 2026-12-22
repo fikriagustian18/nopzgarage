@@ -1,11 +1,13 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { serializeData } from "@/lib/utils";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 
 export interface CreateJabatanInput {
   name: string;
@@ -31,36 +33,10 @@ export async function getJabatans() {
       return { success: false, error: 'Access denied: Only Owner and Admin have access.' };
     }
 
-    let jabatans = await prisma.systemConfig.findMany({
+    const jabatans = await prisma.systemConfig.findMany({
       where: { category: 'JABATAN' },
       orderBy: { title: 'asc' },
     });
-
-    if (jabatans.length === 0) {
-      const defaults = [
-        { name: 'Owner', description: 'Pemilik bengkel dengan akses penuh ke keuangan dan manajemen staff.' },
-        { name: 'Admin', description: 'Staff administrasi untuk pencatatan transaksi harian dan slip gaji.' },
-        { name: 'Mekanik', description: 'Tenaga teknis yang menangani servis kendaraan dan menerima komisi.' },
-      ];
-      
-      for (const d of defaults) {
-        await prisma.systemConfig.upsert({
-          where: { key: `jabatan_${d.name.toLowerCase()}` },
-          update: {},
-          create: {
-            category: 'JABATAN',
-            key: `jabatan_${d.name.toLowerCase()}`,
-            title: d.name,
-            subtitle: d.description,
-          },
-        });
-      }
-
-      jabatans = await prisma.systemConfig.findMany({
-        where: { category: 'JABATAN' },
-        orderBy: { title: 'asc' },
-      });
-    }
 
     const employeeGroups = await prisma.employee.groupBy({
       by: ['role'],
@@ -75,7 +51,12 @@ export async function getJabatans() {
       }
     });
 
-    const jabatansWithCount = jabatans.map((j) => {
+    const positions = jabatans.length > 0 ? jabatans : [
+      { id: "jabatan_admin", title: "Admin", subtitle: "Staff administrasi untuk pencatatan transaksi harian." },
+      { id: "jabatan_mekanik", title: "Mekanik", subtitle: "Tenaga teknis yang menangani servis kendaraan dan menerima komisi." },
+      { id: "jabatan_owner", title: "Owner", subtitle: "Pemilik bengkel dengan akses hanya baca." },
+    ];
+    const jabatansWithCount = positions.map((j) => {
       const activeEmployeeCount = countMap.get((j.title || '').toLowerCase()) ?? 0;
       return {
         id: j.id,
@@ -95,7 +76,7 @@ export async function getJabatans() {
 export async function createJabatan(data: CreateJabatanInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can create positions.' };
     }
 
@@ -146,7 +127,7 @@ export async function createJabatan(data: CreateJabatanInput) {
 export async function updateJabatan(data: UpdateJabatanInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can update position data.' };
     }
 
@@ -202,7 +183,7 @@ export async function updateJabatan(data: UpdateJabatanInput) {
 export async function deleteJabatan(id: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can delete positions.' };
     }
 

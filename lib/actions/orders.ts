@@ -1,5 +1,7 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { MECHANIC_FILTER } from '@/lib/queue';
 import { lockQueue, readCapacity } from '@/lib/queueServer';
 import { z } from "zod";
@@ -16,7 +18,7 @@ import { prisma } from "@/lib/prisma";
 import { serializeData, formatOrderNo } from "@/lib/utils";
 import { calculateCommission, normalizeCommissionRate } from "@/lib/payroll/calculations";
 import { getHolidaySettings } from "@/lib/actions/settings";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 import type { OrderStatus, ServiceType } from "@prisma/client";
 
 // ==================== Interfaces ====================
@@ -91,7 +93,7 @@ async function resolveItems(tx: Prisma.TransactionClient, input: unknown) {
 /** Save a quote without consuming inventory or recording commission. */
 export async function sendEstimate(input: unknown) {
   const session = await auth();
-  if (!session || !isRoleAllowed(session.user?.role, ["OWNER", "ADMIN"])) {
+  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
     return { success: false, error: "Akses ditolak." };
   }
   const parsed = z.object({ orderId: z.string().min(1), items: estimateItems }).safeParse(input);
@@ -135,7 +137,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
 > {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can process orders.' };
     }
     const { orderId, items, mechanicId, fees } = data;
@@ -323,7 +325,7 @@ export async function processOrder(data: ProcessOrderInput): Promise<
 export async function finishOrder(orderId: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can mark order finished.' };
     }
     const order = await prisma.order.update({
@@ -367,7 +369,7 @@ export async function finishOrder(orderId: string) {
 export async function closeOrder(orderId: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can close order.' };
     }
     const currentOrder = await prisma.order.findUnique({
@@ -494,7 +496,7 @@ export async function createBooking(data: CreateOrderInput) {
 export async function confirmOrder(orderId: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can confirm order.' };
     }
     const order = await prisma.order.update({
@@ -538,7 +540,7 @@ export async function updateOrderStatus(
 ) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: You do not have authorization to update order status.' };
     }
     const validStatuses: OrderStatus[] = [
@@ -769,12 +771,12 @@ export async function getPublicKanbanOrders() {
  */
 export async function createOrder(data: CreateOrderInput) {
   try {
+    const session = await auth();
+    if (!session || !canWrite(session.user?.role, ['ADMIN'])) {
+      return { success: false, error: 'Access denied: Only Admin can create orders.' };
+    }
     if (!VEHICLES.includes(data.vehicle)) {
       return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
-    }
-    const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
-      return { success: false, error: 'Access denied: Only Owner and Admin can create orders.' };
     }
     const order = await admitOrder(data, new Date());
     if (!order) {
@@ -808,12 +810,12 @@ export async function createOrder(data: CreateOrderInput) {
  */
 export async function updateOrder(orderId: string, data: Partial<CreateOrderInput>) {
   try {
+    const session = await auth();
+    if (!session || !canWrite(session.user?.role, ['ADMIN'])) {
+      return { success: false, error: 'Access denied: Only Admin can update orders.' };
+    }
     if (data.vehicle !== undefined && !VEHICLES.includes(data.vehicle)) {
       return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
-    }
-    const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
-      return { success: false, error: 'Access denied: Only Owner and Admin can update orders.' };
     }
     const order = await prisma.order.update({
       where: { id: orderId },
@@ -858,7 +860,7 @@ export async function updateOrder(orderId: string, data: Partial<CreateOrderInpu
 export async function cancelOrder(orderId: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can cancel bookings.' };
     }
     const order = await prisma.order.update({

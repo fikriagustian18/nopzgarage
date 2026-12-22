@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -94,6 +97,9 @@ interface Mechanic {
 }
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER", "ADMIN"]);
+
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [mechanics, setMechanics] = useState<Mechanic[]>([]);
@@ -371,7 +377,7 @@ export default function Page() {
               </p>
             </div>
             
-            <Button
+            {canMutate && <Button
               className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold flex items-center gap-2 shadow-sm rounded-lg"
               onClick={() => {
                 setDialogMode("create");
@@ -381,10 +387,10 @@ export default function Page() {
             >
               <Plus className="h-5 w-5" />
               Buat Pelayanan Baru
-            </Button>
+            </Button>}
           </div>
 
-          <QueueCapacity editable />
+          <QueueCapacity showToday editable={canMutate} />
           {/* Metrics Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             {/* All Card */}
@@ -605,7 +611,7 @@ export default function Page() {
 
                                 {/* Edit Order */}
                                 {!isSelesai && order.status !== "CANCELLED" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted hover:cursor-pointer"
@@ -617,12 +623,12 @@ export default function Page() {
                                     title="Edit Order"
                                   >
                                     <Edit className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Confirm (For PENDING) */}
                                 {order.status === "PENDING" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 dark:hover:bg-indigo-950/20 hover:cursor-pointer"
@@ -633,12 +639,12 @@ export default function Page() {
                                     title="Konfirmasi Booking"
                                   >
                                     <CheckCircle className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Process (For PENDING, CONFIRMED, QUEUE, ESTIMATED) */}
                                 {["PENDING", "CONFIRMED", "QUEUE", "ESTIMATED"].includes(order.status) && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/20 hover:cursor-pointer"
@@ -649,12 +655,12 @@ export default function Page() {
                                     title="Proses Pekerjaan"
                                   >
                                     <Wrench className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Finish (For IN_PROGRESS) */}
                                 {order.status === "IN_PROGRESS" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-emerald-600 hover:text-emerald-705 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 hover:cursor-pointer"
@@ -665,12 +671,12 @@ export default function Page() {
                                     title="Selesaikan Pekerjaan"
                                   >
                                     <CheckCircle className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Pay (For READY / COMPLETED and unpaid) */}
                                 {isSelesai && order.paymentStatus !== "PAID" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/20 hover:cursor-pointer"
@@ -681,12 +687,12 @@ export default function Page() {
                                     title="Bayar Order"
                                   >
                                     <CreditCard className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Handover (For READY) */}
                                 {order.status === "READY" && order.paymentStatus === "PAID" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-slate-600 hover:text-slate-700 hover:bg-slate-50 dark:hover:bg-slate-950/20 hover:cursor-pointer"
@@ -697,7 +703,7 @@ export default function Page() {
                                     title="Serah Terima"
                                   >
                                     <CheckCircle className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
 
                                 {/* Order Progress History */}
@@ -755,7 +761,7 @@ export default function Page() {
 
                                 {/* Cancel Booking button */}
                                 {order.status !== "COMPLETED" && order.status !== "CANCELLED" && (
-                                  <Button
+                                  (canMutate && <Button
                                     variant="ghost"
                                     size="icon"
                                     className="h-8 w-8 text-rose-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/20 hover:cursor-pointer"
@@ -766,7 +772,7 @@ export default function Page() {
                                     title="Batalkan Booking"
                                   >
                                     <XCircle className="h-4.5 w-4.5" />
-                                  </Button>
+                                  </Button>)
                                 )}
                               </div>
                             </td>
@@ -868,30 +874,30 @@ export default function Page() {
 
           {/* Action Dialogs */}
           <OrderDialog 
-            open={dialogOpen} 
+            open={dialogOpen && (canMutate || dialogMode === "view")}
             onOpenChange={setDialogOpen}
-            mode={dialogMode}
+            mode={canMutate ? dialogMode : "view"}
             order={selectedOrder}
             onSuccess={fetchData}
           />
 
           {selectedOrder && (
-            <ProcessOrderDialog
+            (canMutate && <ProcessOrderDialog
               key={selectedOrder.id + String(processDialogOpen)}
               open={processDialogOpen}
               onOpenChange={setProcessDialogOpen}
               order={selectedOrder}
               onSuccess={fetchData}
-            />
+            />)
           )}
 
           {selectedOrder && (
-            <PaymentDialog
+            (canMutate && <PaymentDialog
               open={paymentDialogOpen}
               onOpenChange={setPaymentDialogOpen}
               order={selectedOrder}
               onSuccess={fetchData}
-            />
+            />)
           )}
 
           {selectedOrder && (
@@ -903,7 +909,7 @@ export default function Page() {
           )}
 
           {selectedOrder && (
-            <DeleteConfirmDialog
+            (canMutate && <DeleteConfirmDialog
               open={deleteDialogOpen}
               onOpenChange={setDeleteDialogOpen}
               orderId={selectedOrder.id}
@@ -912,12 +918,12 @@ export default function Page() {
                 vehicle: selectedOrder.vehicle,
               }}
               onSuccess={fetchData}
-            />
+            />)
           )}
 
           {/* Finish Order Confirmation Dialog */}
           {orderToFinish && (
-            <Dialog open={finishDialogOpen} onOpenChange={setFinishDialogOpen}>
+            (canMutate && <Dialog open={finishDialogOpen} onOpenChange={setFinishDialogOpen}>
               <DialogContent className="max-w-md">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 font-bold">
@@ -1016,12 +1022,12 @@ export default function Page() {
                   </Button>
                 </DialogFooter>
               </DialogContent>
-            </Dialog>
+            </Dialog>)
           )}
 
           {/* Close/Handover Dialog */}
           {orderToClose && (
-            <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
+            (canMutate && <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>
               <DialogContent className="max-w-md">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 font-bold">
@@ -1098,12 +1104,12 @@ export default function Page() {
                   </Button>
                 </DialogFooter>
               </DialogContent>
-            </Dialog>
+            </Dialog>)
           )}
 
           {/* Confirm Booking Dialog */}
           {orderToConfirm && (
-            <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
+            (canMutate && <Dialog open={confirmDialogOpen} onOpenChange={setConfirmDialogOpen}>
               <DialogContent className="max-w-md">
                 <DialogHeader>
                   <DialogTitle className="flex items-center gap-2 font-bold">
@@ -1157,7 +1163,7 @@ export default function Page() {
                   </Button>
                 </DialogFooter>
               </DialogContent>
-            </Dialog>
+            </Dialog>)
           )}
 
           <Toaster />

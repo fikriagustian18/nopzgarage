@@ -1,10 +1,12 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { expenseSchema } from "@/lib/validations/expense";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 
 export interface CreateExpenseInput {
   description: string;
@@ -134,7 +136,7 @@ export async function createExpense(
 ): Promise<ExpenseActionResult> {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== "OWNER") {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return {
         success: false,
         error: "Akses ditolak: Hanya Owner yang dapat mencatat pengeluaran.",
@@ -312,7 +314,7 @@ export async function deleteExpense(
     }
 
     const session = await auth();
-    if (!session || session.user?.role !== "OWNER") {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return {
         success: false,
         error: "Akses ditolak: Hanya Owner yang dapat menghapus pengeluaran.",

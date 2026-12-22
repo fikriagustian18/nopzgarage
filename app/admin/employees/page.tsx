@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -85,6 +88,9 @@ interface Employee {
 }
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const router = useRouter();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [jabatans, setJabatans] = useState<{ id: string; name: string }[]>([]);
@@ -371,7 +377,7 @@ export default function Page() {
             >
               <Briefcase className="h-4 w-4" /> Kelola Jabatan
             </Button>
-            <Button
+            {canMutate && <Button
               size="default"
               onClick={() => {
                 setFormData({
@@ -388,7 +394,7 @@ export default function Page() {
               className="gap-2 bg-primary hover:bg-primary/95 text-white"
             >
               <Plus className="h-4 w-4" /> Tambah Karyawan
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -586,14 +592,14 @@ export default function Page() {
 
                         {/* Actions */}
                         <div className="flex items-center gap-2 pt-2" onClick={(e) => e.stopPropagation()}>
-                          <Button
+                          {canMutate && <Button
                             variant="outline"
                             className="flex-1 gap-1.5 h-9 font-bold text-xs cursor-pointer"
                             onClick={() => openEdit(emp)}
                           >
                             <Edit className="h-3.5 w-3.5" /> Edit
-                          </Button>
-                          <Button
+                          </Button>}
+                          {canMutate && <Button
                             variant="outline"
                             className={`h-9 w-9 p-0 cursor-pointer ${
                               emp.isActive
@@ -604,7 +610,7 @@ export default function Page() {
                             title={emp.isActive ? "Nonaktifkan Karyawan" : "Aktifkan Karyawan"}
                           >
                             <Trash2 className="h-4 w-4" />
-                          </Button>
+                          </Button>}
                         </div>
                       </CardContent>
                     </Card>
@@ -640,7 +646,7 @@ export default function Page() {
         })()}
 
         {/* Add Employee Dialog */}
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        {canMutate && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogContent className="sm:max-w-[450px]">
             <form onSubmit={handleCreate}>
               <DialogHeader>
@@ -768,10 +774,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Edit Employee Dialog */}
-        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        {canMutate && <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent className="sm:max-w-[450px]">
             <form onSubmit={handleUpdate}>
               <DialogHeader>
@@ -896,10 +902,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Toggle Status Confirmation Dialog */}
-        <Dialog open={toggleStatusOpen} onOpenChange={setToggleStatusOpen}>
+        {canMutate && <Dialog open={toggleStatusOpen} onOpenChange={setToggleStatusOpen}>
           <DialogContent className="sm:max-w-[400px]">
             <DialogHeader>
               <DialogTitle className="font-bold flex items-center gap-2">
@@ -949,7 +955,7 @@ export default function Page() {
               </Button>
             </DialogFooter>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Detail Employee Profile Dialog */}
         <Dialog open={detailOpen} onOpenChange={setDetailOpen}>

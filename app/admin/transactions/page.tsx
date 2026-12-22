@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { OrderStatus as PrismaOrderStatus, ServiceType } from "@prisma/client";
@@ -90,6 +93,9 @@ interface BankAccount {
 }
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER", "ADMIN"]);
+
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [payments, setPayments] = useState<any[]>([]);
@@ -410,7 +416,7 @@ export default function Page() {
                 onExport={handleExportTransactions}
               />
 
-              <Button
+              {canMutate && <Button
                 className="bg-primary hover:bg-primary/95 text-primary-foreground font-semibold flex items-center gap-2 shadow-sm rounded-lg"
                 onClick={() => {
                   const unpaid = orders.find(
@@ -427,7 +433,7 @@ export default function Page() {
               >
                 <Plus className="h-5 w-5" />
                 Buat Transaksi Baru
-              </Button>
+              </Button>}
             </div>
           </div>
 
@@ -882,14 +888,14 @@ export default function Page() {
                               <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
                                 {selectedOrder.paymentStatus === "PARTIAL" ? "Pembayaran Belum Lunas" : "Belum Ada Catatan Pembayaran"}
                               </p>
-                              <Button
+                              {canMutate && <Button
                                 size="sm"
                                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1.5 shadow-sm rounded-lg hover:cursor-pointer"
                                 onClick={() => setPaymentDialogOpen(true)}
                               >
                                 <CreditCard className="h-4 w-4" />
                                 {selectedOrder.paymentStatus === "PARTIAL" ? "Catat Pelunasan" : "Catat Pembayaran"}
-                              </Button>
+                              </Button>}
                             </div>
                           ) : (
                             <div className="bg-muted/30 border border-border/60 p-4 rounded-xl flex flex-col items-center justify-center text-center gap-1.5 text-xs">
@@ -993,7 +999,7 @@ export default function Page() {
           </div>
 
           {/* Create Transaction Dialog */}
-          <Dialog
+          {canMutate && <Dialog
             open={createTransactionOpen}
             onOpenChange={setCreateTransactionOpen}
           >
@@ -1129,16 +1135,16 @@ export default function Page() {
                 </DialogFooter>
               </form>
             </DialogContent>
-          </Dialog>
+          </Dialog>}
 
           {/* Payment Dialog */}
           {selectedOrder && (
-            <PaymentDialog
+            (canMutate && <PaymentDialog
               open={paymentDialogOpen}
               onOpenChange={setPaymentDialogOpen}
               order={selectedOrder}
               onSuccess={fetchData}
-            />
+            />)
           )}
 
           <Toaster />

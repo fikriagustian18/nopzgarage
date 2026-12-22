@@ -34,7 +34,7 @@ import { Button } from "@/components/ui/Button";
 import { getAllSettings } from "@/lib/actions/settings";
 import { getSocialEmbeds } from "@/lib/actions/socialEmbeds";
 import { auth } from "@/lib/auth";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 
 import { 
   DEFAULT_SERVICE_ITEMS, 

@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import {
   Users,
@@ -91,6 +94,9 @@ interface RawPayroll extends Omit<Payroll, "detailsParsed"> {
 }
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [loading, setLoading] = useState(true);
   const [payrolls, setPayrolls] = useState<Payroll[]>([]);
   const [banks, setBanks] = useState<BankAccount[]>([]);
@@ -472,14 +478,14 @@ export default function Page() {
                           </TableCell>
                           <TableCell className="text-center">
                             <div className="flex items-center justify-center gap-1.5">
-                              <Button
+                              {canMutate && <Button
                                 size="sm"
                                 className="bg-green-600 hover:bg-green-700 text-white font-bold text-xs gap-1"
                                 onClick={() => openPay(p)}
                               >
                                 <DollarSign className="h-3.5 w-3.5" /> Cairkan / Bayar
-                              </Button>
-                              <Button
+                              </Button>}
+                              {canMutate && <Button
                                 size="sm"
                                 variant="outline"
                                 className="h-8 w-8 p-0"
@@ -487,9 +493,9 @@ export default function Page() {
                                 onClick={() => openEdit(p)}
                               >
                                 <Edit className="h-4 w-4" />
-                              </Button>
+                              </Button>}
                               {p.totalPaid === 0 && (
-                                <Button
+                                (canMutate && <Button
                                   size="sm"
                                   variant="ghost"
                                   className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
@@ -497,7 +503,7 @@ export default function Page() {
                                   onClick={() => handleDelete(p.id)}
                                 >
                                   <Trash2 className="h-4 w-4" />
-                                </Button>
+                                </Button>)
                               )}
                             </div>
                           </TableCell>
@@ -512,7 +518,7 @@ export default function Page() {
         </Card>
 
         {/* Adjust Bonus Dialog */}
-        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        {canMutate && <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent className="sm:max-w-[425px]">
             <form onSubmit={handleEditBonus}>
               <DialogHeader>
@@ -562,10 +568,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Payment Approval / Cairkan Dialog */}
-        <Dialog open={payOpen} onOpenChange={setPayOpen}>
+        {canMutate && <Dialog open={payOpen} onOpenChange={setPayOpen}>
           <DialogContent className="sm:max-w-[450px]">
             <form onSubmit={handlePayPayroll}>
               <DialogHeader>
@@ -676,7 +682,7 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
     </RoleGuard>
   );

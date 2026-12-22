@@ -1,9 +1,11 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createLog } from "@/lib/actions/logs";
+import { createLog } from "@/lib/activityLog";
 import {
   evaluateAccountDeletionRules,
   type BankAccountUsageByType,
@@ -249,7 +251,7 @@ export async function getAccountDeletionInfo(id: string): Promise<{
 export async function createBankAccount(data: BankAccountData) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat menambah rekening bank.' };
     }
 
@@ -316,7 +318,7 @@ export async function createBankAccount(data: BankAccountData) {
 export async function updateBankAccount(id: string, data: Partial<BankAccountData>) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== "OWNER") {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Akses ditolak: Hanya Owner yang dapat mengubah rekening bank." };
     }
 
@@ -369,7 +371,7 @@ export async function updateBankAccount(id: string, data: Partial<BankAccountDat
 export async function updateBankBalance(id: string, amount: number, operation: 'add' | 'subtract') {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat merubah saldo bank.' };
     }
     const current = await prisma.account.findUnique({ where: { id } });
@@ -411,7 +413,7 @@ export async function updateBankBalance(id: string, amount: number, operation: '
 export async function deactivateBankAccount(id: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat menonaktifkan rekening bank.' };
     }
     const existing = await prisma.account.findUnique({ where: { id } });
@@ -451,7 +453,7 @@ export async function deactivateBankAccount(id: string) {
 export async function deleteBankAccount(id: string): Promise<DeleteBankAccountResult> {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== "OWNER") {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return {
         success: false,
         code: "UNAUTHORIZED",
@@ -554,7 +556,7 @@ export async function deleteBankAccount(id: string): Promise<DeleteBankAccountRe
 export async function toggleBankAccount(id: string, isActive: boolean) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat merubah status aktif rekening bank.' };
     }
     const existing = await prisma.account.findUnique({ where: { id } });

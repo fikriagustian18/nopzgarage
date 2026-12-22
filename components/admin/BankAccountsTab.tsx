@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import {
   getAllBankAccounts,
@@ -34,6 +37,9 @@ import { toast } from "sonner";
 import { Loader2 } from "lucide-react";
 
 export function BankAccountsTab() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [banks, setBanks] = useState<BankAccountAdminItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -117,7 +123,7 @@ export function BankAccountsTab() {
           <CardTitle>Rekening Bank & Metode Pembayaran</CardTitle>
           <CardDescription>Kelola daftar rekening untuk menerima pembayaran transfer.</CardDescription>
         </div>
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        {canMutate && <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
             <DialogTrigger asChild>
                 <Button className="gap-2">
                     <Plus className="h-4 w-4" /> Tambah Rekening
@@ -159,7 +165,7 @@ export function BankAccountsTab() {
                     </Button>
                 </DialogFooter>
             </DialogContent>
-        </Dialog>
+        </Dialog>}
       </CardHeader>
       <CardContent>
         {banks.length === 0 ? (
@@ -208,7 +214,7 @@ export function BankAccountsTab() {
                             </div>
                             <div className="flex gap-2">
                                 {bank.isActive ? (
-                                    <Button
+                                    (canMutate && <Button
                                       size="icon"
                                       variant="ghost"
                                       title="Nonaktifkan Rekening"
@@ -216,9 +222,9 @@ export function BankAccountsTab() {
                                       onClick={() => handleDeactivate(bank.id)}
                                     >
                                         <Trash2 className="h-4 w-4" />
-                                    </Button>
+                                    </Button>)
                                 ) : bank.canDeletePermanently ? (
-                                    <Button
+                                    (canMutate && <Button
                                       size="icon"
                                       variant="ghost"
                                       title="Hapus Permanen Rekening"
@@ -226,7 +232,7 @@ export function BankAccountsTab() {
                                       onClick={() => handlePermanentDelete(bank)}
                                     >
                                         <Trash2 className="h-4 w-4 text-red-600" />
-                                    </Button>
+                                    </Button>)
                                 ) : (
                                     <Button
                                       type="button"

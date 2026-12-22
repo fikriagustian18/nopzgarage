@@ -267,7 +267,7 @@ export default function Page() {
     Customer -->|"Pembayaran (DP/Pelunasan)"| System
     System -->|"Kwitansi Pembayaran"| Customer
     
-    Owner -->|"Kelola Akun, Karyawan & Gaji"| System
+    Owner -->|"Lihat Akun, Karyawan & Gaji"| System
     System -->|"Laporan Keuangan & Dashboard"| Owner
     
     Admin -->|"Input Order, Estimasi & Pembayaran"| System
@@ -311,7 +311,7 @@ export default function Page() {
     P3 --> P4
 
     Admin -->|"Pencatatan Pembayaran"| P4
-    Owner -->|"Approval & Proses Pembayaran Gaji"| P4
+    Owner -->|"Lihat Riwayat Gaji"| P4
     P4 <-->|"Data Account & Payment"| DS4
     P4 --> P5
 
@@ -337,19 +337,19 @@ export default function Page() {
     P11 <-->|"Verifikasi Kredensial"| DS1_User
     P11 -->|"Get Employee Data"| DS1_Employee
 
-    Owner -->|"Kelola Akun (Create/Toggle Active)"| P12
+    Owner -->|"Lihat Daftar Akun"| P12
     P12 <-->|"Data User"| DS1_User
 
-    Owner -->|"Kelola Profil & Rate Karyawan"| P13
+    Owner -->|"Lihat Profil & Rate Karyawan"| P13
     P13 <-->|"Data Employee"| DS1_Employee
 
     Mekanik -->|"Ajukan Reset Password"| P14
     P14 <-->|"Update forgotRequests (JSON)"| DS1_User
-    Owner -->|"Approve / Reset Password"| P14`,
+    Owner -->|"Lihat Permintaan Reset"| P14`,
 
     dfd2service: `flowchart TB
     Pelanggan["PELANGGAN"]
-    Admin["ADMIN / OWNER"]
+    Admin["ADMIN"]
     Mekanik["MEKANIK"]
 
     P21(["2.1<br />Registrasi Booking<br />(Status: PENDING)"])
@@ -382,7 +382,7 @@ export default function Page() {
     P25 -->|"Record Fee/Komisi JSON"| DS2_Order`,
 
     dfd2inventory: `flowchart TB
-    Admin["ADMIN / OWNER"]
+    Admin["ADMIN"]
 
     P31(["3.1<br />Tambah Produk Baru"])
     P32(["3.2<br />Update Info Produk"])
@@ -405,7 +405,7 @@ export default function Page() {
 
     dfd2transaction: `flowchart TB
     Pelanggan["PELANGGAN"]
-    Admin["ADMIN / OWNER"]
+    Admin["ADMIN"]
     Owner["OWNER"]
 
     P41(["4.1<br />Pencatatan Pembayaran Order<br />(Kasir)"])
@@ -424,7 +424,7 @@ export default function Page() {
     P41 -->|"Trigger Saldo Rekening"| P42
     P42 -->|"Tambah currentBalance pada Account"| DS4_Account
 
-    Owner -->|"Bayar Gaji Karyawan"| P43
+    Owner -->|"Lihat Riwayat Gaji Karyawan"| P43
     P43 <-->|"Simpan Payment (type: SALARY) & Potong Account Balance"| DS4_Payment
     P43 -->|"Kurangi currentBalance Kas/Bank"| DS4_Account`,
 
@@ -788,8 +788,8 @@ export default function Page() {
 
     subgraph OwnerFeatures["📊 FITUR OWNER"]
         UC9["Laporan Keuangan & Kas/Bank"]
-        UC10["Proses & Bayar Gaji Karyawan"]
-        UC11["Kelola Akun Pengguna & Profil"]
+        UC10["Lihat Riwayat & Slip Gaji"]
+        UC11["Lihat Akun Pengguna & Profil"]
     end
 
     Customer -.-> UC1
@@ -935,7 +935,7 @@ export default function Page() {
     PAY->>ACC: Tambah currentBalance pada Account Kas/Bank
     BO->>BO: Update totalPaid & paymentStatus (PAID/PARTIAL)
 
-    Note over Admin, PAY: Skenario 3: Pembayaran Gaji Karyawan oleh Owner
+    Note over Admin, PAY: Skenario 3: Pembayaran Gaji Karyawan (alur lama, tanpa operator aktif)
     Admin->>PAY: Catat Payout Gaji (type: SALARY)
     PAY->>ACC: Potong currentBalance pada Account Kas/Bank`,
 
@@ -1072,7 +1072,7 @@ export default function Page() {
     hierarchy: `graph TD
     System[Sistem Manajemen NopzGarage]
     
-    OwnerAccess[1. Owner - Full Control]
+    OwnerAccess[1. Owner - Akses Hanya Baca]
     AdminAccess[2. Admin - Operations & Cashier]
     EmployeeAccess[3. Employee / Mechanic - Read-only Queue]
     PublicAccess[4. Public / Guest - Customer Services]
@@ -1082,10 +1082,10 @@ export default function Page() {
     System --> EmployeeAccess
     System --> PublicAccess
     
-    OwnerAccess --> OwnerU[Manajemen Pengguna & Karyawan]
-    OwnerAccess --> OwnerPay[Penggajian & Gaji Karyawan]
+    OwnerAccess --> OwnerU[Daftar Pengguna & Karyawan]
+    OwnerAccess --> OwnerPay[Riwayat & Slip Gaji]
     OwnerAccess --> OwnerFin[Laporan Keuangan & Kas/Bank]
-    OwnerAccess --> OwnerSet[Konfigurasi Sistem]
+    OwnerAccess --> OwnerSet[Lihat Konfigurasi Sistem]
     
     AdminAccess --> AdminOrd[Input & Estimasi Order]
     AdminAccess --> AdminPay[Kasir & Rekonsiliasi Bank]
@@ -1622,12 +1622,12 @@ export default function Page() {
                  <AccordionItem value="flowAuthResolve">
                   <AccordionTrigger className="text-lg font-semibold flex items-center gap-2">
                     <UserCheck className="h-5 w-5 text-indigo-600" />
-                    Flowchart 4C: Reset Password Resolution (Resolusi Lupa Password oleh Owner)
+                    Flowchart 4C: Resolusi Lupa Password (Alur Lama)
                   </AccordionTrigger>
                   <AccordionContent>
                     <MermaidDiagram chart={diagrams.flowAuthResolve} />
                     <p className="mt-2 text-sm text-muted-foreground">
-                      Alur persetujuan dan reset password baru secara manual oleh Owner dari dashboard admin.
+                      Diagram ini menunjukkan alur lama. Owner kini hanya dapat melihat permintaan reset; belum ada operator pengganti.
                     </p>
                   </AccordionContent>
                 </AccordionItem>

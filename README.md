@@ -10,7 +10,7 @@ Isi variabel server berikut, lalu mulai ulang aplikasi. Jangan masukkan token ke
 
 Konfirmasi booking dan penyelesaian servis memicu pesan otomatis. Gunakan **Kirim Estimasi**
 untuk menyimpan rincian sebelum pengerjaan, tanpa memotong stok atau mencatat komisi.
-Owner atau Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
+Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
 Jika langsung dikerjakan, rincian biaya tetap dikirim. Rincian yang sama tidak dikirim
 ulang otomatis setelah diterima gateway.
 
@@ -40,6 +40,16 @@ Sistem ini dibangun menggunakan arsitektur modern dengan Next.js 14 App Router, 
 
 ---
 
+## Hak akses internal
+
+**Owner hanya dapat membaca data internal.** Owner tetap dapat masuk, keluar, mencari, memfilter, membuka detail, mencetak, dan mengekspor data yang sebelumnya diizinkan. Server menolak perubahan, termasuk perubahan profil dan kata sandi sendiri. Laporan keuangan tetap khusus Owner.
+
+**Admin** tetap menangani pelayanan, pembayaran, kuota antrean, dan inventori sesuai izin sebelumnya. **Employee** tetap terbatas pada data miliknya. Tidak ada pengalihan izin Owner ke kedua peran tersebut.
+
+Belum ada operator untuk pengelolaan akun dan permintaan reset, karyawan, jabatan, komisi, payroll, pengeluaran, rekening dan penyesuaian saldo, penambahan part, perubahan harga jual, konten situs, maupun konfigurasi sistem. Booking dan permintaan lupa kata sandi melalui halaman publik tidak berubah.
+
+Konsol internal membuka halaman 404 di `/query` untuk semua peran. Hanya Admin yang dapat mengunggah melalui `/api/upload`; Owner dan pengguna tanpa sesi menerima HTTP 401.
+
 ## 🎯 Fitur Utama (Feature Overview)
 
 ### 1. Dashboard Admin (`/admin`)
@@ -56,11 +66,11 @@ Dashboard juga menampilkan diagram status order (Menunggu, Diproses, Selesai), l
 
 ### 2. Manajemen Order dan Pelayanan (`/admin/pelayanan`)
 
-Owner dan Admin dapat membuka **Pelayanan** dari menu desktop atau seluler. Alamat lama `/admin/orders` mengarah ke halaman ini. Owner dapat menambah dan mengedit pesanan, memproses servis, serta mencatat pembayaran dengan akun sendiri. Log pesanan dan pembayaran mencatat identitas serta peran pengguna yang melakukan tindakan. Laporan keuangan dan pengelolaan akun pengguna tetap khusus Owner.
+Owner dan Admin dapat membuka **Pelayanan** dari menu desktop atau seluler. Alamat lama `/admin/orders` mengarah ke halaman ini. Owner hanya dapat memantau pesanan. Admin membuat dan mengubah pesanan, memproses servis, serta mencatat pembayaran. Log mencatat identitas dan peran pelaku dari sesi.
 
 Modul Manajemen Order adalah inti dari operasional bengkel yang menangani seluruh siklus hidup servis kendaraan. Halaman ini menampilkan daftar semua order dalam format tabel yang dapat difilter berdasarkan status (Pending, Estimated, Confirmed, Queue, In Progress, Ready, Completed, Cancelled) dan dapat dicari berdasarkan nama pelanggan, nomor plat, atau keluhan.
 
-Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Sistem kemudian memproses order melalui dialog estimasi tempat Owner atau Admin dapat menambahkan item jasa dan sparepart, memilih mekanik yang bertugas, dan menghitung total biaya secara otomatis. Sparepart yang dipilih akan otomatis mengurangi stok inventori.
+Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Sistem kemudian memproses order melalui dialog estimasi tempat Admin dapat menambahkan item jasa dan sparepart, memilih mekanik yang bertugas, dan menghitung total biaya secara otomatis. Sparepart yang dipilih akan otomatis mengurangi stok inventori.
 
 Setiap order memiliki tracking pembayaran terintegrasi yang mendukung pembayaran parsial, memungkinkan pelanggan membayar secara bertahap. Status pembayaran (Unpaid, Partial, Paid) ditampilkan dengan badge visual yang jelas. Sistem juga mencatat fee mekanik secara otomatis berdasarkan commission rate yang telah dikonfigurasi untuk setiap karyawan.
 
@@ -74,17 +84,17 @@ Terdapat juga Kanban Board publik (`/kanban`) yang dapat diakses oleh pelanggan 
 
 Modul Inventori mengelola seluruh katalog suku cadang dan parts bengkel. Setiap item memiliki data lengkap mencakup kode part, nama produk, stok saat ini, minimum stok (reorder point), satuan, harga beli, dan harga jual. Sistem menampilkan indikator visual (badge merah) untuk item yang stoknya telah mencapai atau di bawah minimum stok, memudahkan admin untuk segera melakukan restocking.
 
-Fitur pencarian memungkinkan admin menemukan part dengan cepat berdasarkan kode atau nama. Penambahan part baru dan editing data part yang ada dilakukan melalui dialog form yang tervalidasi. Sistem juga menghitung margin keuntungan per item (selisih harga jual dan harga beli) dan menampilkan total nilai inventori. Ketika order diproses dan sparepart digunakan, stok akan otomatis berkurang berdasarkan quantity yang digunakan.
+Fitur pencarian memungkinkan admin menemukan part dengan cepat berdasarkan kode atau nama. Admin dapat menyesuaikan stok, mengubah data selain harga jual, serta menonaktifkan atau mengaktifkan kembali part. Belum ada peran yang dapat menambah part atau mengubah harga jual. Sistem juga menghitung margin keuntungan per item (selisih harga jual dan harga beli) dan menampilkan total nilai inventori. Ketika order diproses dan sparepart digunakan, stok akan otomatis berkurang berdasarkan quantity yang digunakan.
 
 ### 5. Manajemen Karyawan (`/admin/employees`)
 
 Modul Karyawan mengelola data seluruh staff bengkel termasuk mekanik, helper, kasir, dan admin. Tampilan utama didesain dalam bentuk **Card Grid** interaktif dan memiliki **Pagination** di sudut kanan bawah. Setiap kartu karyawan menampilkan nama, inisial avatar, ID unik, status keaktifan (`"Aktif"` atau `"Non"`), nomor telepon, skema gaji, dan nominal/persentase rate gaji. 
 
-Sistem mengintegrasikan master data jabatan melalui field `jabatan` pada profil karyawan untuk menjamin konsistensi data. Penonaktifan dan reaktivasi karyawan dilakukan dengan alur konfirmasi terstruktur yang membatasi tugas aktif namun tetap menjaga histori data keuangannya.
+Owner dapat melihat data karyawan, jabatan, dan komisi. Membuka daftar jabatan kosong menampilkan nilai bawaan tanpa menyimpannya ke database.
 
 ### 6. Payroll & Penggajian (`/admin/payroll`)
 
-Sistem Payroll terintegrasi dalam modul karyawan dengan perhitungan otomatis berbasis snapshot periode kerja dan komisi order. Halaman **Gaji & Payroll** menampilkan histori slip gaji dan mendukung kalkulasi bagi Owner untuk menghitung gaji seluruh staff dalam rentang periode tertentu. Untuk karyawan bertipe komisi, sistem mengagregasi pendapatan jasa servis dari seluruh order selesai (`COMPLETED` & `PAID`) yang ditangani mekanik terkait dikalikan dengan **Rate Komisi % / Nominal (IDR)** karyawan.
+Sistem Payroll terintegrasi dalam modul karyawan dengan perhitungan otomatis berbasis snapshot periode kerja dan komisi order. Halaman **Gaji & Payroll** menampilkan histori slip gaji yang dapat diperiksa Owner. Pembuatan, persetujuan, dan pembayaran slip belum memiliki operator. Untuk karyawan bertipe komisi, sistem mengagregasi pendapatan jasa servis dari seluruh order selesai (`COMPLETED` & `PAID`) yang ditangani mekanik terkait dikalikan dengan **Rate Komisi % / Nominal (IDR)** karyawan.
 
 Data slip gaji dicatat pada tabel model `Payroll`. Proses pencairan gaji mendukung pembayaran via Cash atau Bank Transfer (terhubung ke akun kas & bank pada tabel `Account`). Ketika pembayaran dikonfirmasi, sistem secara otomatis: (1) membuat record `Payment` baru dengan status/type `PAYROLL`, (2) memperbarui status `Payroll` menjadi `PAID`, dan (3) memotong saldo rekening Kas/Bank terkait secara otomatis (`Account.currentBalance`). Slip gaji yang digenerate dapat dicetak dalam format slip fisik terstruktur.
 
@@ -96,7 +106,7 @@ Daftar pemasukan ditampilkan dalam tabel dengan fitur pencarian dan filter berda
 
 ### 8. Pencatatan Pengeluaran (`/admin/expenses`)
 
-Halaman Expenses mengelola seluruh pengeluaran operasional bengkel seperti pembelian stok, biaya listrik, sewa tempat, pembelian tools, dan pengeluaran rutin lainnya. Form input mewajibkan pemilihan sumber dana (**Kas Utama** atau **Rekening Bank** aktif) yang dilengkapi dengan tampilan sisa saldo *real-time*. Sistem menyediakan kategori pengeluaran yang dapat dikustomisasi sesuai kebutuhan bengkel.
+Owner dapat melihat riwayat pengeluaran operasional, seperti pembelian stok, biaya listrik, dan sewa tempat. Pencatatan pengeluaran baru belum tersedia untuk peran mana pun.
 
 Setiap expense yang dicatat diproses secara atomik dalam transaksi database: memvalidasi keaktifan rekening dan kecukupan saldo, memotong saldo akun Kas/Bank terkait (`Account.currentBalance`), serta mencatat mutasi pada tabel `Payment` berelasi dengan `bankAccountId`. Jika data pengeluaran dihapus, sistem secara otomatis mengembalikan (*restore*) saldo ke rekening/kas terkait sebelum menghapus record pembayaran. Tabel pengeluaran menampilkan histori lengkap dengan kolom sumber dana, filter, dan pencarian. Dashboard expense menampilkan total pengeluaran dan breakdown per kategori.
 
@@ -119,19 +129,19 @@ Filter jenis dan metode bayar hanya berlaku untuk daftar pesanan dan bagian pesa
 
 ### 10. Settings & Konfigurasi (`/admin/settings`)
 
-Halaman Settings adalah pusat konfigurasi seluruh aspek sistem yang dibagi dalam beberapa tab:
+Owner dapat meninjau pengaturan berikut tanpa mengubahnya:
 
 **General Settings**: Konfigurasi nama bengkel, alamat, nomor telepon, jam operasional, dan informasi umum lainnya yang ditampilkan di landing page dan dokumen.
 
 **Holiday Settings**: Pengaturan hari libur bengkel dan jam operasional khusus. Dilengkapi proteksi sistem end-to-end: penolakan booking publik di tingkat server (`createBooking`), tampilan state tutup informatif pada `/booking`, dan penonaktifan tombol CTA booking pada landing page.
 
-**User Management**: Pengelolaan akun pengguna sistem termasuk pembuatan user baru, assignment role (admin, employee), linking ke data employee, reset password, dan aktivasi/deaktivasi akun.
+**User Management**: Daftar akun, peran, dan keterkaitan akun dengan karyawan.
 
-**Bank Accounts**: Konfigurasi rekening bank untuk penerimaan pembayaran transfer dan sumber dana pengeluaran operasional. Menerapkan pola **hapus jika aman** (*safe deletion*): rekening hanya dapat dihapus permanen oleh Owner apabila telah berstatus nonaktif, saldo tepat Rp0, dan tidak pernah memiliki riwayat transaksi (`transactionCount === 0`). Rekening yang memiliki riwayat transaksi diproteksi sebagai arsip audit historis. Rekening nonaktif dicegah secara ketat di tingkat server untuk transaksi operasional baru (pembayaran order, payroll, dan pengeluaran). Saldo tersisa pada rekening nonaktif tetap diperhitungkan dalam total saldo kas/bank dashboard.
+**Bank Accounts**: Owner dapat memeriksa rekening dan saldo, tetapi tidak dapat mengubah atau menghapus rekening. Rekening nonaktif tidak dapat digunakan untuk pembayaran baru. Sisa saldonya tetap diperhitungkan di dashboard.
 
-**Forgot Password Requests**: Dashboard untuk admin menangani permintaan reset password dari user yang lupa password, dengan approval/reject workflow.
+**Forgot Password Requests**: Owner dapat melihat permintaan. Pengguna tetap dapat mengirim permintaan publik, tetapi belum ada peran yang dapat menyelesaikannya.
 
-**Website Content**: Editor konten untuk mengkustomisasi tampilan landing page publik termasuk hero section, statistik, layanan yang ditawarkan, dan section "Why Choose Us".
+**Website Content**: Owner dapat meninjau konten situs dan tautan media sosial.
 
 **Activity Logs**: Audit trail yang mencatat seluruh aktivitas pengguna dalam sistem untuk keperluan monitoring dan investigasi.
 
@@ -284,7 +294,7 @@ CUSTOMER                    ADMIN/KASIR                 MEKANIK                 
     └──────────────────────────────────────────┘
 ```
 
-### Flow 3: Proses Payroll Karyawan
+### Flow 3: Proses Payroll Karyawan (referensi teknis, belum ada operator)
 
 ```
                     ┌─────────────────────────────┐
@@ -293,7 +303,7 @@ CUSTOMER                    ADMIN/KASIR                 MEKANIK                 
                                    │
                                    ▼
                     ┌─────────────────────────────┐
-                    │ Admin Opens Employee Detail │
+                    │ View Employee Detail        │
                     │ - View Unpaid Commissions   │
                     │ - View Order History        │
                     └──────────────┬──────────────┘
@@ -660,6 +670,8 @@ Diagram tersebut dihasilkan dari 9 model aktif dan mengikuti nullability foreign
 ---
 
 ## 📋 Use Case Diagram
+
+Diagram menggambarkan fungsi sistem, bukan izin yang berlaku. Untuk hak akses aktual, lihat [Hak akses internal](#hak-akses-internal).
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────┐

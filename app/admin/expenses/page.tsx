@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
@@ -83,6 +86,9 @@ type ExpenseFieldErrors = Partial<Record<keyof ExpenseFormData, string>>;
  * Admin Expenses Management Page component.
  */
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [sources, setSources] = useState<ExpenseFundSource[]>([]);
@@ -274,7 +280,7 @@ export default function Page() {
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <Dialog
+                {canMutate && <Dialog
                   open={isDialogOpen}
                   onOpenChange={setIsDialogOpen}
                 >
@@ -437,7 +443,7 @@ export default function Page() {
                       </Button>
                     </DialogFooter>
                   </DialogContent>
-                </Dialog>
+                </Dialog>}
               </div>
             </CardHeader>
             <CardContent>
@@ -506,14 +512,14 @@ export default function Page() {
                             - Rp {expense.amount.toLocaleString("id-ID")}
                           </TableCell>
                           <TableCell>
-                            <Button
+                            {canMutate && <Button
                               variant="ghost"
                               size="icon"
                               className="h-8 w-8 text-muted-foreground hover:text-red-600"
                               onClick={() => handleDelete(expense.id)}
                             >
                               <Trash2 className="h-4 w-4" />
-                            </Button>
+                            </Button>}
                           </TableCell>
                         </TableRow>
                       ))

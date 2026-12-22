@@ -41,7 +41,7 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { createBooking } from "@/lib/actions/orders";
 import { formatWhatsAppNumber, formatOrderNo } from "@/lib/utils";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 import { 
   DEFAULT_SERVICE_OPTIONS, 
   DefaultServiceOption 

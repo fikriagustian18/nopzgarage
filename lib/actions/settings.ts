@@ -1,10 +1,12 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createLog } from "@/lib/actions/logs";
+import { createLog } from "@/lib/activityLog";
 import { DEFAULT_SERVICES } from "@/lib/constants/serviceDefaults";
 
 export interface GeneralSettings {
@@ -134,7 +136,7 @@ export async function getSetting<T>(key: string, defaultValue: T): Promise<T> {
 export async function updateSetting(key: string, value: unknown): Promise<UpdateSettingResult> {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== "OWNER") {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { 
         success: false, 
         error: "Access denied: Only Owner can update settings." 

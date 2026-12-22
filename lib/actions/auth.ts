@@ -1,5 +1,7 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import type { SalaryType } from "@prisma/client";
@@ -7,7 +9,7 @@ import type { SalaryType } from "@prisma/client";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { serializeData } from "@/lib/utils";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 
 
 // ==================== Interfaces ====================
@@ -133,7 +135,7 @@ export async function getUsers() {
 export async function createUser(data: CreateUserInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can create users.' };
     }
     const compensationError = validateCompensation(data);
@@ -230,7 +232,7 @@ export async function createUser(data: CreateUserInput) {
 export async function updateUser(data: UpdateUserInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can update users.' };
     }
     const compensationError = validateCompensation(data);
@@ -328,7 +330,7 @@ export async function updateUser(data: UpdateUserInput) {
 export async function resetUserPassword(userId: string, newPassword: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can reset passwords.' };
     }
     const hashedPassword = await bcrypt.hash(newPassword, 10);
@@ -445,7 +447,7 @@ export async function resolveForgotPasswordRequest(
 ) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can resolve forgot password requests.' };
     }
     const user = await prisma.user.findUnique({
@@ -499,7 +501,7 @@ export async function resolveForgotPasswordRequest(
 export async function deleteUser(userId: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can delete users.' };
     }
     await prisma.user.delete({
@@ -592,6 +594,9 @@ export async function updateCurrentProfile(data: { name: string; phone: string; 
     if (!session || !session.user?.email) {
       return { success: false, error: 'Not logged in' };
     }
+    if (!canWrite(session.user.role, ["ADMIN", "EMPLOYEE"])) {
+      return { success: false, error: 'Access denied' };
+    }
 
     const user = await prisma.user.findUnique({
       where: { email: session.user.email },
@@ -667,6 +672,9 @@ export async function changeCurrentPassword(data: { currentPassword: string; new
     const session = await auth();
     if (!session || !session.user?.email) {
       return { success: false, error: 'Not logged in' };
+    }
+    if (!canWrite(session.user.role, ["ADMIN", "EMPLOYEE"])) {
+      return { success: false, error: 'Access denied' };
     }
 
     const user = await prisma.user.findUnique({

@@ -1,5 +1,7 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -102,6 +104,7 @@ interface RawPayroll extends Omit<Payroll, "detailsParsed"> {
 
 export default function Page() {
   const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
   const userRole = session?.user?.role;
   const isOwner = userRole === "OWNER";
   const router = useRouter();
@@ -430,13 +433,13 @@ export default function Page() {
               <RefreshCw className="h-4 w-4" /> Refresh Data
             </Button>
             {isOwner && (
-              <Button
+              (canMutate && <Button
                 size="default"
                 onClick={() => setGenerateOpen(true)}
                 className="gap-2 bg-primary hover:bg-primary/95 text-white"
               >
                 <Plus className="h-4 w-4" /> Generate Gaji
-              </Button>
+              </Button>)
             )}
           </div>
         </div>
@@ -703,18 +706,18 @@ export default function Page() {
                               </Button>
 
                               {isOwner && p.status !== "PAID" && (
-                                <Button
+                                (canMutate && <Button
                                   size="sm"
                                   variant="default"
                                   className="h-8 bg-green-600 hover:bg-green-700 text-white font-bold text-xs"
                                   onClick={() => openPay(p)}
                                 >
                                   Cairkan / Bayar
-                                </Button>
+                                </Button>)
                               )}
 
                               {isOwner && (
-                                <Button
+                                (canMutate && <Button
                                   size="sm"
                                   variant="outline"
                                   className="h-8 w-8 p-0"
@@ -722,11 +725,11 @@ export default function Page() {
                                   onClick={() => openEdit(p)}
                                 >
                                   <Edit className="h-4 w-4" />
-                                </Button>
+                                </Button>)
                               )}
 
                               {isOwner && p.totalPaid === 0 && (
-                                <Button
+                                (canMutate && <Button
                                   size="sm"
                                   variant="ghost"
                                   className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
@@ -734,7 +737,7 @@ export default function Page() {
                                   onClick={() => handleDelete(p.id)}
                                 >
                                   <Trash2 className="h-4 w-4" />
-                                </Button>
+                                </Button>)
                               )}
                             </div>
                           </TableCell>
@@ -749,7 +752,7 @@ export default function Page() {
         </Card>
 
         {/* Generate Payroll Dialog */}
-        <Dialog
+        {canMutate && <Dialog
           open={generateOpen}
           onOpenChange={setGenerateOpen}
         >
@@ -816,10 +819,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Edit Bonus Dialog */}
-        <Dialog
+        {canMutate && <Dialog
           open={editOpen}
           onOpenChange={setEditOpen}
         >
@@ -887,10 +890,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Pay Dialog */}
-        <Dialog
+        {canMutate && <Dialog
           open={payOpen}
           onOpenChange={setPayOpen}
         >
@@ -1028,7 +1031,7 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Detail Slip Gaji View Dialog */}
         <Dialog

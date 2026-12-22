@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { 
   Landmark, 
@@ -60,6 +63,9 @@ interface BankAccountFormData {
 }
 
 export function BankAccountsManager() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [accounts, setAccounts] = useState<BankAccountAdminItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -204,12 +210,12 @@ export function BankAccountsManager() {
           <h3 className="text-xl font-bold">Rekening Bank</h3>
           <p className="text-sm text-muted-foreground">Kelola rekening bank usaha</p>
         </div>
-        <Button
+        {canMutate && <Button
           onClick={handleOpenCreate}
           className="gap-2"
         >
           <Plus className="h-4 w-4" /> Tambah Rekening
-        </Button>
+        </Button>}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -220,12 +226,12 @@ export function BankAccountsManager() {
             <Landmark className="h-12 w-12 text-muted-foreground mx-auto mb-3" />
             <h4 className="font-semibold text-lg">Belum Ada Rekening</h4>
             <p className="text-muted-foreground mb-4">Tambahkan rekening bank untuk memantau saldo</p>
-            <Button
+            {canMutate && <Button
               onClick={handleOpenCreate}
               variant="outline"
             >
               Tambah Sekarang
-            </Button>
+            </Button>}
           </div>
         ) : (
           accounts.map((account) => (
@@ -257,28 +263,29 @@ export function BankAccountsManager() {
                       <CardDescription className="text-xs">{account.bankName}</CardDescription>
                     </div>
                   </div>
-                  <DropdownMenu>
+                  {(canMutate || (account.isActive === false && !account.canDeletePermanently)) && <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8"
+                        aria-label="Opsi rekening"
                       >
                         <MoreVertical className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => handleOpenEdit(account)}>
+                      {canMutate && <DropdownMenuItem onClick={() => handleOpenEdit(account)}>
                         <Edit className="h-4 w-4 mr-2" /> Edit
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                       {account.isActive === false ? (
                         <>
-                          <DropdownMenuItem onClick={() => handleToggleStatus(account)}>
+                          {canMutate && <DropdownMenuItem onClick={() => handleToggleStatus(account)}>
                             <Power className="h-4 w-4 mr-2 text-green-600" /> Aktifkan
-                          </DropdownMenuItem>
-                          <DropdownMenuSeparator />
+                          </DropdownMenuItem>}
+                          {canMutate && <DropdownMenuSeparator />}
                           {account.canDeletePermanently ? (
-                            <DropdownMenuItem
+                            (canMutate && <DropdownMenuItem
                               className="text-destructive focus:text-destructive"
                               onClick={() => {
                                 setSelectedAccount(account);
@@ -286,7 +293,7 @@ export function BankAccountsManager() {
                               }}
                             >
                               <Trash2 className="h-4 w-4 mr-2" /> Hapus Permanen
-                            </DropdownMenuItem>
+                            </DropdownMenuItem>)
                           ) : (
                             <DropdownMenuItem
                               onClick={() => {
@@ -299,7 +306,7 @@ export function BankAccountsManager() {
                           )}
                         </>
                       ) : (
-                        <DropdownMenuItem
+                        (canMutate && <DropdownMenuItem
                           className="text-destructive"
                           onClick={() => {
                             setSelectedAccount(account);
@@ -307,10 +314,10 @@ export function BankAccountsManager() {
                           }}
                         >
                           <Trash2 className="h-4 w-4 mr-2" /> Nonaktifkan
-                        </DropdownMenuItem>
+                        </DropdownMenuItem>)
                       )}
                     </DropdownMenuContent>
-                  </DropdownMenu>
+                  </DropdownMenu>}
                 </div>
               </CardHeader>
               <CardContent className="pl-6">
@@ -349,7 +356,7 @@ export function BankAccountsManager() {
       </div>
 
       {/* CREATE/EDIT DIALOG */}
-      <Dialog
+      {canMutate && <Dialog
         open={isDetailOpen}
         onOpenChange={setIsDetailOpen}
       >
@@ -432,10 +439,10 @@ export function BankAccountsManager() {
             <Button onClick={handleSubmit}>{selectedAccount ? "Simpan Perubahan" : "Buat Rekening"}</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* DEACTIVATE CONFIRM DIALOG */}
-      <Dialog
+      {canMutate && <Dialog
         open={isConfirmDeleteOpen}
         onOpenChange={setIsConfirmDeleteOpen}
       >
@@ -463,10 +470,10 @@ export function BankAccountsManager() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* PERMANENT DELETE CONFIRM DIALOG */}
-      <Dialog
+      {canMutate && <Dialog
         open={isConfirmPermanentDeleteOpen}
         onOpenChange={setIsConfirmPermanentDeleteOpen}
       >
@@ -507,7 +514,7 @@ export function BankAccountsManager() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* REASONS INFO DIALOG */}
       <Dialog

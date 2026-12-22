@@ -1,10 +1,12 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 
 type TransactionClient = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -103,10 +105,7 @@ export async function createPayment(data: CreatePaymentInput) {
     if (!session) {
       return { success: false, error: "Unauthenticated" };
     }
-    const isOwner = session.user?.role === "OWNER";
-    const isAdmin = session.user?.role === "ADMIN";
-
-    if (!isOwner && !isAdmin) {
+    if (session.user?.role !== "ADMIN") {
       return { success: false, error: "Access denied: You do not have permission to record payments." };
     }
     if (!data.orderId) {
@@ -243,7 +242,7 @@ export async function createPayrollPayment(data: CreatePayrollPaymentInput) {
     if (!session) {
       return { success: false, error: "Unauthenticated" };
     }
-    if (session.user?.role !== "OWNER") {
+    if (!canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can approve payroll payments." };
     }
 

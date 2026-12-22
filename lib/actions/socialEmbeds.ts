@@ -1,5 +1,7 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -193,7 +195,7 @@ export async function createSocialEmbed(data: {
   displayOrder?: number;
 }) {
   const session = await auth();
-  if (!session || session.user.role !== "OWNER") {
+  if (!session || !canWrite(session.user.role, ["OWNER"])) {
     console.error("[CREATE_EMBED] Unauthorized access attempt:", session?.user?.role);
     return { success: false, error: "Unauthorized: Access denied" };
   }
@@ -249,7 +251,7 @@ export async function updateSocialEmbed(
   }
 ) {
   const session = await auth();
-  if (!session || session.user.role !== "OWNER") {
+  if (!session || !canWrite(session.user.role, ["OWNER"])) {
     console.error("[UPDATE_EMBED] Unauthorized access attempt:", session?.user?.role);
     return { success: false, error: "Unauthorized: Access denied" };
   }
@@ -293,7 +295,7 @@ export async function updateSocialEmbed(
  */
 export async function deleteSocialEmbed(id: string) {
   const session = await auth();
-  if (!session || session.user.role !== "OWNER") {
+  if (!session || !canWrite(session.user.role, ["OWNER"])) {
     throw new Error("Unauthorized");
   }
 
@@ -320,7 +322,7 @@ export async function deleteSocialEmbed(id: string) {
  */
 export async function reorderSocialEmbeds(items: { id: string; displayOrder: number }[]) {
   const session = await auth();
-  if (!session || session.user.role !== "OWNER") {
+  if (!session || !canWrite(session.user.role, ["OWNER"])) {
     throw new Error("Unauthorized");
   }
 

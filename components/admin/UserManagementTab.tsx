@@ -1,6 +1,9 @@
 // components/UserManagementTab.tsx
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { getUsers, createUser, updateUser, resetUserPassword, deleteUser } from "@/lib/actions/auth";
 import { getEmployees } from "@/lib/actions/employees";
@@ -64,6 +67,9 @@ interface ManagedUser {
 }
 
 export function UserManagementTab() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -374,10 +380,10 @@ export function UserManagementTab() {
             Kelola data pengguna, peran, skema gaji (Harian, Bulanan, Komisi), dan rate komisi.
           </p>
         </div>
-        <Button onClick={() => setCreateDialogOpen(true)} className="gap-2 font-bold h-11 px-5 rounded-xl shadow-lg shadow-primary/10">
+        {canMutate && <Button onClick={() => setCreateDialogOpen(true)} className="gap-2 font-bold h-11 px-5 rounded-xl shadow-lg shadow-primary/10">
           <Plus className="h-4 w-4" />
           <span>Tambah Pengguna</span>
-        </Button>
+        </Button>}
       </div>
 
       {/* FILTER BAR */}
@@ -521,9 +527,9 @@ export function UserManagementTab() {
 
                     {/* Status */}
                     <td className="p-4 text-center">
-                      <span 
-                        onClick={() => openStatusToggleDialog(user)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold cursor-pointer transition-colors ${
+                      <span
+                        onClick={canMutate ? () => openStatusToggleDialog(user) : undefined}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[10px] font-bold ${canMutate ? "cursor-pointer" : ""} ${
                           user.isActive 
                             ? "bg-green-500/10 text-green-600 hover:bg-green-500/20" 
                             : "bg-slate-500/10 text-slate-600 hover:bg-slate-500/20"
@@ -550,22 +556,22 @@ export function UserManagementTab() {
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button 
+                        {canMutate && <Button
                           variant="ghost" 
                           size="sm" 
                           className="h-8 w-8 p-0 text-muted-foreground hover:text-primary rounded-lg"
                           onClick={() => openEditDialog(user)}
                         >
                           <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button 
+                        </Button>}
+                        {canMutate && <Button
                           variant="ghost" 
                           size="sm" 
                           className="h-8 w-8 p-0 text-destructive hover:text-destructive rounded-lg"
                           onClick={() => openDeleteDialog(user)}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </Button>}
                       </div>
                     </td>
                   </tr>
@@ -676,7 +682,7 @@ export function UserManagementTab() {
       </Dialog>
 
       {/* Create User Dialog */}
-      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+      {canMutate && <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
         <DialogContent className="rounded-2xl max-w-md max-h-[90vh] flex flex-col p-6">
           <DialogHeader>
             <DialogTitle>Tambah User Baru</DialogTitle>
@@ -857,10 +863,10 @@ export function UserManagementTab() {
             <Button onClick={handleCreateUser} className="rounded-xl">Buat User</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* Edit User Dialog */}
-      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+      {canMutate && <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent className="rounded-2xl max-w-md max-h-[90vh] flex flex-col p-6">
           <DialogHeader>
             <DialogTitle>Edit User</DialogTitle>
@@ -1006,10 +1012,10 @@ export function UserManagementTab() {
             <Button onClick={handleUpdateUser} className="rounded-xl">Simpan</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* Reset Password Dialog */}
-      <Dialog open={resetPasswordDialogOpen} onOpenChange={setResetPasswordDialogOpen}>
+      {canMutate && <Dialog open={resetPasswordDialogOpen} onOpenChange={setResetPasswordDialogOpen}>
         <DialogContent className="rounded-2xl max-w-sm">
           <DialogHeader>
             <DialogTitle>Reset Password</DialogTitle>
@@ -1052,10 +1058,10 @@ export function UserManagementTab() {
             <Button onClick={handleResetPassword} className="rounded-xl">Reset Password</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* Delete User Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      {canMutate && <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <DialogContent className="rounded-2xl max-w-sm">
           <DialogHeader>
             <DialogTitle>Hapus User</DialogTitle>
@@ -1081,10 +1087,10 @@ export function UserManagementTab() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
 
       {/* Toggle Status User Dialog */}
-      <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
+      {canMutate && <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
         <DialogContent className="rounded-2xl max-w-sm">
           <DialogHeader>
             <DialogTitle>Konfirmasi Perubahan Status</DialogTitle>
@@ -1109,7 +1115,7 @@ export function UserManagementTab() {
             </Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </div>
   );
 }

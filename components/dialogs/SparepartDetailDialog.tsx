@@ -30,6 +30,7 @@ interface SparePart {
 }
 
 interface SparepartDetailDialogProps {
+  canAdjustStock?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   sparepart?: SparePart | null;
@@ -41,6 +42,7 @@ export function SparepartDetailDialog({
   onOpenChange,
   sparepart,
   onSuccess,
+  canAdjustStock = false,
 }: SparepartDetailDialogProps) {
   const [activeTab, setActiveTab] = useState<"detail" | "stockIn" | "stockOut">("detail");
   const [loading, setLoading] = useState(false);
@@ -218,7 +220,7 @@ export function SparepartDetailDialog({
         </div>
 
         {/* Content: Rincian */}
-        {activeTab === "detail" && (
+        {(!canAdjustStock || activeTab === "detail") && (
           <div className="space-y-4 py-3">
             <div className="bg-muted/40 p-4 rounded-lg space-y-3">
               <div className="grid grid-cols-2 gap-3 text-sm">
@@ -270,28 +272,28 @@ export function SparepartDetailDialog({
             </div>
 
             <div className="flex gap-2 pt-2">
-              <Button
+              {canAdjustStock && <Button
                 variant="outline"
                 className="flex-1 text-emerald-700 border-emerald-300 hover:bg-emerald-50"
                 onClick={() => setActiveTab("stockIn")}
               >
                 <ArrowDownLeft className="h-4 w-4 mr-1 text-emerald-600" />
                 Input Stok Masuk
-              </Button>
-              <Button
+              </Button>}
+              {canAdjustStock && <Button
                 variant="outline"
                 className="flex-1 text-orange-700 border-orange-300 hover:bg-orange-50"
                 onClick={() => setActiveTab("stockOut")}
               >
                 <ArrowUpRight className="h-4 w-4 mr-1 text-orange-600" />
                 Input Stok Keluar
-              </Button>
+              </Button>}
             </div>
           </div>
         )}
 
         {/* Content: Stok Masuk */}
-        {activeTab === "stockIn" && (
+        {canAdjustStock && activeTab === "stockIn" && (
           <form
             onSubmit={handleStockInSubmit}
             className="space-y-4 py-3"
@@ -354,7 +356,7 @@ export function SparepartDetailDialog({
         )}
 
         {/* Content: Stok Keluar */}
-        {activeTab === "stockOut" && (
+        {canAdjustStock && activeTab === "stockOut" && (
           <form
             onSubmit={handleStockOutSubmit}
             className="space-y-4 py-3"

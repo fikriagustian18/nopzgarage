@@ -4,7 +4,7 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo } from "react";
 import { Loader2 } from "lucide-react";
-import { isRoleAllowed, normalizeRole } from "@/lib/authCheck";
+import { isRoleAllowed, normalizeRole } from "@/lib/roles";
 
 interface RoleGuardProps {
   allowedRoles: string[];

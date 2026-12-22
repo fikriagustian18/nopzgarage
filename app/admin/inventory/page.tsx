@@ -1,6 +1,8 @@
 // app/admin/inventory/page.tsx - Inventory Management
 "use client";
 
+import { canWrite } from "@/lib/roles";
+
 import { useSession } from 'next-auth/react';
 import { useState, useEffect } from "react";
 import { RoleGuard } from "@/components/shared/RoleGuard";
@@ -53,6 +55,8 @@ export default function Page() {
 
   // Search & Filter States
   const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER", "ADMIN"]);
+  const canCreatePart = canWrite(session?.user?.role, ["OWNER"]);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -180,7 +184,7 @@ export default function Page() {
                   Kelola data stok suku cadang dan bahan yang tersedia di bengkel.
                 </p>
               </div>
-              <Button
+              {canCreatePart && <Button
                 disabled={session?.user.role !== "OWNER"}
                 className="gap-2 bg-foreground text-background hover:bg-foreground/90 font-semibold"
                 onClick={() => {
@@ -191,7 +195,7 @@ export default function Page() {
               >
                 <Plus className="h-4 w-4" />
                 Tambah Barang
-              </Button>
+              </Button>}
             </div>
           </div>
 
@@ -469,7 +473,7 @@ export default function Page() {
                                   <Eye className="h-4 w-4" />
                                 </Button>
                                 {/* Edit Button */}
-                                <Button
+                                {canMutate && <Button
                                   variant="ghost"
                                   size="sm"
                                   className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
@@ -481,9 +485,9 @@ export default function Page() {
                                   }}
                                 >
                                   <Edit className="h-4 w-4" />
-                                </Button>
+                                </Button>}
                                 {/* Delete Button */}
-                                <Button
+                                {canMutate && <Button
                                   variant="ghost"
                                   size="sm"
                                   className="h-8 w-8 p-0 text-muted-foreground hover:text-red-600"
@@ -491,7 +495,7 @@ export default function Page() {
                                   onClick={() => handleDelete(part.id)}
                                 >
                                   <Trash2 className="h-4 w-4" />
-                                </Button>
+                                </Button>}
                               </div>
                             </td>
                           </tr>
@@ -611,16 +615,17 @@ export default function Page() {
       </div>
 
       {/* Tambah / Edit Sparepart Dialog */}
-      <SparepartDialog
+      {canMutate && <SparepartDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         mode={dialogMode}
         sparepart={selectedPart}
         onSuccess={fetchSpareParts}
-      />
+      />}
 
       {/* Detail & Stok Masuk/Keluar Dialog */}
       <SparepartDetailDialog
+        canAdjustStock={canMutate}
         open={detailOpen}
         onOpenChange={setDetailOpen}
         sparepart={selectedPart}

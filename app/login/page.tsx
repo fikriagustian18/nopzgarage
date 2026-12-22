@@ -39,7 +39,7 @@ import {
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 
 import { createForgotPasswordRequest } from "@/lib/actions/auth";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 
 /** Username-to-email mapping for common role shortcuts. */
 const USERNAME_MAP: Record<string, string> = {

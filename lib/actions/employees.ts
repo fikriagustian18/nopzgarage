@@ -1,5 +1,7 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 
 import { MECHANIC_FILTER } from '@/lib/queue';
@@ -7,7 +9,7 @@ import { auth } from "@/lib/auth";
 import { isRoleAllowed } from "@/lib/authCheck";
 import { prisma } from "@/lib/prisma";
 import { serializeData } from "@/lib/utils";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 import { normalizeCommissionRate, calculateCommission } from "@/lib/payroll/calculations";
 import type { SalaryType } from "@prisma/client";
 
@@ -223,7 +225,7 @@ async function loadEmployeePayrolls(employee: {
 export async function payAllCommissions(employeeId: string, paymentMethod: "CASH" | "TRANSFER" = "CASH", note?: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ["OWNER"])) {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can pay commissions." };
     }
     console.log(`[PAY_COMMISSION] Starting payment for employee ${employeeId}`);
@@ -368,7 +370,7 @@ export async function payAllCommissions(employeeId: string, paymentMethod: "CASH
 export async function payCommission(feeId: string, paymentMethod: "CASH" | "TRANSFER" = "CASH", note?: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can process commission payments.' };
     }
 
@@ -957,7 +959,7 @@ export async function getEmployeeDetail(id: string) {
 export async function createEmployee(data: CreateEmployeeInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can add employees.' };
     }
     const validationError = validateSalaryRates(data);
@@ -1005,7 +1007,7 @@ export async function createEmployee(data: CreateEmployeeInput) {
 export async function updateEmployee(data: UpdateEmployeeInput) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can update employee data.' };
     }
     const validationError = validateSalaryRates(data);
@@ -1062,7 +1064,7 @@ export async function updateEmployee(data: UpdateEmployeeInput) {
 export async function deactivateEmployee(id: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can deactivate employees.' };
     }
     const employee = await prisma.employee.update({
@@ -1098,7 +1100,7 @@ export async function deactivateEmployee(id: string) {
 export async function reactivateEmployee(id: string) {
   try {
     const session = await auth();
-    if (!session || session.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Access denied: Only Owner can reactivate employees.' };
     }
     const employee = await prisma.employee.update({

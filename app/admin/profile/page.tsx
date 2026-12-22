@@ -1,5 +1,7 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { RoleGuard } from "@/components/shared/RoleGuard";
@@ -67,6 +69,7 @@ interface Activity {
 
 export default function Page() {
   const { data: session, update: updateSession } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["ADMIN", "EMPLOYEE"]);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -369,7 +372,7 @@ export default function Page() {
           >
             Informasi Profil
           </button>
-          <button
+          {canMutate && <button
             onClick={() => setActiveTab("password")}
             className={`px-5 py-2.5 text-sm font-bold border-b-2 transition-all duration-200 hover:text-foreground cursor-pointer ${
               activeTab === "password"
@@ -378,7 +381,7 @@ export default function Page() {
             }`}
           >
             Ubah Password
-          </button>
+          </button>}
           <button
             onClick={() => setActiveTab("preferences")}
             className={`px-5 py-2.5 text-sm font-bold border-b-2 transition-all duration-200 hover:text-foreground cursor-pointer ${
@@ -393,7 +396,7 @@ export default function Page() {
 
         {/* Tab Contents */}
         <div className="mt-4">
-          {activeTab === "profile" && (
+          {(activeTab === "profile" || (!canMutate && activeTab === "password")) && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
               {/* Column 1: Informasi Akun (Left Card) */}
@@ -461,11 +464,12 @@ export default function Page() {
                   <CardTitle className="text-sm font-bold text-foreground">Data Profil</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <form onSubmit={handleSaveProfile} className="space-y-4">
+                  <form onSubmit={canMutate ? handleSaveProfile : (event) => event.preventDefault()} className="space-y-4">
                     <div className="space-y-1.5">
                       <Label htmlFor="fullname" className="text-xs font-bold text-foreground">Nama Lengkap</Label>
                       <Input
                         id="fullname"
+                        readOnly={!canMutate}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
                         placeholder="Masukkan nama lengkap"
@@ -477,6 +481,7 @@ export default function Page() {
                       <Label htmlFor="email" className="text-xs font-bold text-foreground">Email</Label>
                       <Input
                         id="email"
+                        readOnly={!canMutate}
                         type="email"
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
@@ -489,6 +494,7 @@ export default function Page() {
                       <Label htmlFor="phone" className="text-xs font-bold text-foreground">No. Telepon</Label>
                       <Input
                         id="phone"
+                        readOnly={!canMutate}
                         value={phone}
                         onChange={(e) => setPhone(e.target.value)}
                         placeholder="0812-3456-7890"
@@ -514,6 +520,7 @@ export default function Page() {
                       <Label htmlFor="address" className="text-xs font-bold text-foreground">Alamat</Label>
                       <Textarea
                         id="address"
+                        readOnly={!canMutate}
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                         placeholder="Tulis alamat rumah lengkap"
@@ -522,7 +529,7 @@ export default function Page() {
                       />
                     </div>
 
-                    <div className="flex justify-end pt-2">
+                    {canMutate && <div className="flex justify-end pt-2">
                       <Button
                         type="submit"
                         disabled={isSavingProfile}
@@ -531,7 +538,7 @@ export default function Page() {
                         <Save className="h-4 w-4" />
                         {isSavingProfile ? "Menyimpan..." : "Simpan Perubahan"}
                       </Button>
-                    </div>
+                    </div>}
                   </form>
                 </CardContent>
               </Card>
@@ -594,13 +601,13 @@ export default function Page() {
             </div>
           )}
 
-          {activeTab === "password" && (
+          {canMutate && activeTab === "password" && (
             <Card className="max-w-2xl mx-auto border-border/40 shadow-sm">
               <CardHeader>
                 <CardTitle className="text-sm font-bold text-foreground">Ubah Password</CardTitle>
               </CardHeader>
               <CardContent>
-                <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
+                {canMutate && <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
                   <div className="bg-amber-50 dark:bg-amber-950/10 border border-amber-200 dark:border-amber-900/50 p-4 rounded-xl flex gap-3 text-xs text-amber-800 dark:text-amber-400 font-semibold mb-4 leading-relaxed">
                     <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-500 shrink-0" />
                     <div>
@@ -657,7 +664,7 @@ export default function Page() {
                       {isChangingPassword ? "Mengubah..." : "Ubah Password"}
                     </Button>
                   </div>
-                </form>
+                </form>}
               </CardContent>
             </Card>
           )}

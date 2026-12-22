@@ -1,5 +1,7 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+
 import { QueueCapacity } from "@/components/booking/QueueCapacity";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -43,6 +45,9 @@ import { ForgotPasswordRequestsTab } from "@/components/admin/ForgotPasswordRequ
 import { BankAccountsTab } from "@/components/admin/BankAccountsTab";
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const router = useRouter();
 
   const [activeTab, setActiveTab] = useState("general");
@@ -176,14 +181,14 @@ export default function Page() {
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <Label>Nama Bengkel</Label>
-                      <Input 
+                      <Input readOnly={!canMutate}
                         value={general.garageName} 
                         onChange={(e) => setGeneral({...general, garageName: e.target.value})}
                       />
                     </div>
                     <div className="space-y-2">
                       <Label>Nomor Telepon</Label>
-                      <Input 
+                      <Input readOnly={!canMutate}
                         value={general.phone} 
                         onChange={(e) => setGeneral({...general, phone: e.target.value})}
                       />
@@ -191,22 +196,22 @@ export default function Page() {
                   </div>
                   <div className="space-y-2">
                     <Label>Email Resmi</Label>
-                    <Input 
+                    <Input readOnly={!canMutate}
                         value={general.email} 
                         onChange={(e) => setGeneral({...general, email: e.target.value})}
                     />
                   </div>
                   <div className="space-y-2">
                     <Label>Alamat Lengkap</Label>
-                    <Textarea 
+                    <Textarea readOnly={!canMutate}
                       rows={3}
                       value={general.address}
                       onChange={(e) => setGeneral({...general, address: e.target.value})}
                     />
                   </div>
-                  <Button onClick={saveGeneral} className="gap-2">
+                  {canMutate && <Button onClick={saveGeneral} className="gap-2">
                     <Save className="h-4 w-4" /> Simpan Identitas
-                  </Button>
+                  </Button>}
                 </CardContent>
               </Card>
             )}
@@ -224,7 +229,7 @@ export default function Page() {
                         <div className="grid grid-cols-2 gap-4">
                             <div className="space-y-2">
                                 <Label>Jam Buka</Label>
-                                <Input 
+                                <Input readOnly={!canMutate}
                                     type="time" 
                                     value={general.openTime}
                                     onChange={(e) => setGeneral({...general, openTime: e.target.value})}
@@ -232,21 +237,21 @@ export default function Page() {
                             </div>
                             <div className="space-y-2">
                                 <Label>Jam Tutup</Label>
-                                <Input 
+                                <Input readOnly={!canMutate}
                                     type="time" 
                                     value={general.closeTime}
                                     onChange={(e) => setGeneral({...general, closeTime: e.target.value})}
                                 />
                             </div>
                         </div>
-                        <Button onClick={saveGeneral} className="gap-2">
+                        {canMutate && <Button onClick={saveGeneral} className="gap-2">
                             <Save className="h-4 w-4" /> Update Jam Kerja
-                        </Button>
+                        </Button>}
                     </CardContent>
                 </Card>
 
                 {/* Mode Libur / Darurat */}
-                <QueueCapacity editable />
+                <QueueCapacity showToday editable={canWrite(session?.user?.role, ["OWNER", "ADMIN"])} />
                 <Card className={`border ${holiday.isHoliday ? 'border-red-500 bg-red-50 dark:bg-red-950/20' : 'border-border bg-card'}`}>
                     <CardHeader>
                         <div className="flex justify-between items-start">
@@ -266,7 +271,7 @@ export default function Page() {
                                 <span className={`text-sm font-bold ${holiday.isHoliday ? 'text-red-600' : 'text-green-600'}`}>
                                     {holiday.isHoliday ? 'TUTUP' : 'BUKA'}
                                 </span>
-                                <Switch 
+                                <Switch disabled={!canMutate}
                                     checked={holiday.isHoliday}
                                     onCheckedChange={(c) => {
                                         setHoliday({...holiday, isHoliday: c});
@@ -281,7 +286,7 @@ export default function Page() {
                             <div className="space-y-4 p-4 bg-background rounded-lg border border-border">
                                 <div className="space-y-2">
                                     <Label>Alasan Tutup (ditampilkan di banner)</Label>
-                                    <Input 
+                                    <Input readOnly={!canMutate}
                                         placeholder="Contoh: Libur Lebaran, Renovasi"
                                         value={holiday.reason}
                                         onChange={(e) => {
@@ -292,7 +297,7 @@ export default function Page() {
                                 </div>
                                 <div className="space-y-2">
                                     <Label>Buka Kembali Pada</Label>
-                                    <Input 
+                                    <Input readOnly={!canMutate}
                                         placeholder="Contoh: Senin, 1 Januari jam 08:00"
                                         value={holiday.openAt}
                                         onChange={(e) => {
@@ -315,14 +320,14 @@ export default function Page() {
                         )}
 
                         {/* Save Button */}
-                        <Button 
+                        {canMutate && <Button
                             onClick={saveHoliday} 
                             className={`w-full gap-2 ${holiday.isHoliday ? 'bg-red-600 hover:bg-red-700' : ''}`}
                             variant={holiday.isHoliday ? 'default' : 'default'}
                         >
                             <Save className="h-4 w-4" /> 
                             Simpan Perubahan
-                        </Button>
+                        </Button>}
                     </CardContent>
                 </Card>
               </div>
@@ -344,23 +349,23 @@ export default function Page() {
                   <CardContent className="space-y-6">
                     <div className="flex items-center justify-between">
                       <Label>Order Baru</Label>
-                      <Switch checked={notifications.newOrder} onCheckedChange={(c) => setNotifications({...notifications, newOrder: c})} />
+                      <Switch disabled={!canMutate} checked={notifications.newOrder} onCheckedChange={(c) => setNotifications({...notifications, newOrder: c})} />
                     </div>
                     <div className="flex items-center justify-between">
                       <Label>Order Selesai</Label>
-                      <Switch checked={notifications.orderDone} onCheckedChange={(c) => setNotifications({...notifications, orderDone: c})} />
+                      <Switch disabled={!canMutate} checked={notifications.orderDone} onCheckedChange={(c) => setNotifications({...notifications, orderDone: c})} />
                     </div>
                     <div className="flex items-center justify-between">
                       <Label>Pembayaran Masuk</Label>
-                      <Switch checked={notifications.payment} onCheckedChange={(c) => setNotifications({...notifications, payment: c})} />
+                      <Switch disabled={!canMutate} checked={notifications.payment} onCheckedChange={(c) => setNotifications({...notifications, payment: c})} />
                     </div>
                     <div className="flex items-center justify-between">
                       <Label>Email Marketing</Label>
-                      <Switch checked={notifications.marketing} onCheckedChange={(c) => setNotifications({...notifications, marketing: c})} />
+                      <Switch disabled={!canMutate} checked={notifications.marketing} onCheckedChange={(c) => setNotifications({...notifications, marketing: c})} />
                     </div>
-                    <Button onClick={saveNotifications} className="gap-2">
+                    {canMutate && <Button onClick={saveNotifications} className="gap-2">
                         <Save className="h-4 w-4" /> Simpan Preferensi
-                    </Button>
+                    </Button>}
                   </CardContent>
                 </Card>
             )}

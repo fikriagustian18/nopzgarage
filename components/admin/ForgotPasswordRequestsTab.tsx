@@ -1,6 +1,9 @@
 // components/ForgotPasswordRequestsTab.tsx - Forgot Password Requests Management
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { getForgotPasswordRequests, resolveForgotPasswordRequest } from "@/lib/actions/auth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -37,6 +40,9 @@ type ForgotPasswordRequest = {
 };
 
 export function ForgotPasswordRequestsTab() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [requests, setRequests] = useState<ForgotPasswordRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [resolveDialogOpen, setResolveDialogOpen] = useState(false);
@@ -145,13 +151,13 @@ export function ForgotPasswordRequestsTab() {
                     })}
                   </p>
                 </div>
-                <Button
+                {canMutate && <Button
                   onClick={() => openResolveDialog(request)}
                   className="gap-2"
                 >
                   <Key className="h-4 w-4" />
                   Reset Password
-                </Button>
+                </Button>}
               </div>
             ))}
 
@@ -168,7 +174,7 @@ export function ForgotPasswordRequestsTab() {
       </Card>
 
       {/* Resolve Dialog */}
-      <Dialog open={resolveDialogOpen} onOpenChange={setResolveDialogOpen}>
+      {canMutate && <Dialog open={resolveDialogOpen} onOpenChange={setResolveDialogOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Reset Password</DialogTitle>
@@ -221,7 +227,7 @@ export function ForgotPasswordRequestsTab() {
             <Button onClick={handleResolve}>Reset Password</Button>
           </DialogFooter>
         </DialogContent>
-      </Dialog>
+      </Dialog>}
     </div>
   );
 }

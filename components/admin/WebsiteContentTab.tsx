@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect, ComponentType } from "react";
 import { 
   Plus, 
@@ -139,6 +142,9 @@ const SERVICE_TYPES: ServiceTypeOption[] = [
 ];
 
 export function WebsiteContentTab() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [loading, setLoading] = useState(true);
   const [subTab, setSubTab] = useState("hero");
 
@@ -527,7 +533,7 @@ export function WebsiteContentTab() {
                 <h4 className="font-medium">Tampilkan Hero Banner?</h4>
                 <p className="text-sm text-muted-foreground">Banner besar di bagian paling atas.</p>
               </div>
-              <Switch 
+              <Switch disabled={!canMutate}
                 checked={hero.isVisible} 
                 onCheckedChange={(checked) => setHero({ ...hero, isVisible: checked })} 
               />
@@ -536,21 +542,21 @@ export function WebsiteContentTab() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label>Judul Utama (Headline)</Label>
-                <Input 
+                <Input readOnly={!canMutate}
                   value={hero.title} 
                   onChange={(e) => setHero({ ...hero, title: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
                 <Label>Teks Tombol (CTA)</Label>
-                <Input 
+                <Input readOnly={!canMutate}
                   value={hero.ctaText} 
                   onChange={(e) => setHero({ ...hero, ctaText: e.target.value })}
                 />
               </div>
               <div className="space-y-2 md:col-span-2">
                 <Label>Sub-judul (Subheadline)</Label>
-                <Textarea 
+                <Textarea readOnly={!canMutate}
                   value={hero.subtitle} 
                   onChange={(e) => setHero({ ...hero, subtitle: e.target.value })}
                   className="resize-none"
@@ -559,7 +565,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2 md:col-span-2">
                 <Label>Teks Highlight (Gradient) - NFS Style</Label>
-                <Input 
+                <Input readOnly={!canMutate}
                   value={hero.highlightText} 
                   onChange={(e) => setHero({ ...hero, highlightText: e.target.value })}
                   placeholder="Contoh: PRESTIGE (Akan muncul warna-warni)"
@@ -569,12 +575,12 @@ export function WebsiteContentTab() {
             </div>
 
             <div className="flex justify-end">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveHero} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Perubahan
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -586,7 +592,7 @@ export function WebsiteContentTab() {
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-2">
                 <Label>Motors Handled</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={stats.motors}
                   onChange={(e) => setStats({ ...stats, motors: e.target.value })}
                   placeholder="5000+"
@@ -594,7 +600,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2">
                 <Label>Customer Satisfaction</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={stats.satisfaction}
                   onChange={(e) => setStats({ ...stats, satisfaction: e.target.value })}
                   placeholder="99%"
@@ -602,7 +608,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2">
                 <Label>Years Experience</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={stats.experience}
                   onChange={(e) => setStats({ ...stats, experience: e.target.value })}
                   placeholder="15 Tahun"
@@ -610,7 +616,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2">
                 <Label>Support Availability</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={stats.support}
                   onChange={(e) => setStats({ ...stats, support: e.target.value })}
                   placeholder="24 Jam"
@@ -618,12 +624,12 @@ export function WebsiteContentTab() {
               </div>
             </div>
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveStats} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Stats
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -633,7 +639,7 @@ export function WebsiteContentTab() {
                 <h4 className="font-medium">Tampilkan Section Layanan?</h4>
                 <p className="text-sm text-muted-foreground">Daftar kartu layanan unggulan. Otomatis masuk ke Form Booking.</p>
               </div>
-              <Switch 
+              <Switch disabled={!canMutate}
                 checked={servicesHeader.isVisible} 
                 onCheckedChange={(checked) => setServicesHeader({ ...servicesHeader, isVisible: checked })} 
               />
@@ -642,14 +648,14 @@ export function WebsiteContentTab() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="space-y-2">
                 <Label>Judul Section</Label>
-                <Input 
+                <Input readOnly={!canMutate}
                   value={servicesHeader.title} 
                   onChange={(e) => setServicesHeader({ ...servicesHeader, title: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
                 <Label>Deskripsi Section</Label>
-                <Input 
+                <Input readOnly={!canMutate}
                   value={servicesHeader.subtitle} 
                   onChange={(e) => setServicesHeader({ ...servicesHeader, subtitle: e.target.value })}
                 />
@@ -659,14 +665,14 @@ export function WebsiteContentTab() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="text-lg font-semibold">Daftar Kartu Layanan</Label>
-                <Button
+                {canMutate && <Button
                   size="sm"
                   variant="outline"
                   onClick={handleAddServiceItem}
                   className="gap-2"
                 >
                   <Plus className="h-4 w-4" /> Tambah Layanan
-                </Button>
+                </Button>}
               </div>
 
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -678,14 +684,14 @@ export function WebsiteContentTab() {
                       className="relative group border border-muted-foreground/20 hover:border-primary/50 transition-all hover:shadow-md"
                     >
                       <div className="absolute top-2 right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity bg-background/80 backdrop-blur rounded-md p-1 shadow-sm border z-10">
-                        <Button
+                        {canMutate && <Button
                           variant="ghost"
                           size="icon"
                           className="h-6 w-6 text-destructive"
                           onClick={() => handleRemoveServiceItem(index)}
                         >
                           <Trash2 className="h-3 w-3" />
-                        </Button>
+                        </Button>}
                       </div>
 
                       <div className="p-4 space-y-3">
@@ -694,13 +700,13 @@ export function WebsiteContentTab() {
                             <IconComponent className="h-5 w-5 text-primary" />
                           </div>
                           <div className="w-full overflow-hidden">
-                            <Input 
+                            <Input readOnly={!canMutate}
                               value={item.title} 
                               onChange={(e) => handleUpdateServiceItem(index, 'title', e.target.value)} 
                               className="font-bold h-7 text-sm px-1 border-transparent hover:border-input focus:border-input transition-colors mb-1 truncate"
                               placeholder="Nama Layanan"
                             />
-                            <Input
+                            <Input readOnly={!canMutate}
                               aria-label="Tarif jasa (Rp)"
                               type="number"
                               min="1"
@@ -709,7 +715,7 @@ export function WebsiteContentTab() {
                               onChange={(event) => handleUpdateServiceItem(index, 'price',
                                 event.target.value === '' ? undefined : event.target.valueAsNumber)}
                             />
-                            <Input
+                            <Input readOnly={!canMutate}
                               value={item.tag || ''} 
                               onChange={(e) => handleUpdateServiceItem(index, 'tag', e.target.value)} 
                               placeholder="Tag (Opsional)"
@@ -719,7 +725,7 @@ export function WebsiteContentTab() {
                         </div>
 
                         <div className="space-y-2">
-                          <Select 
+                          <Select disabled={!canMutate}
                             value={item.serviceType || "LIGHT_SERVICE"} 
                             onValueChange={(val) => handleUpdateServiceItem(index, 'serviceType', val)}
                           >
@@ -733,7 +739,7 @@ export function WebsiteContentTab() {
                             </SelectContent>
                           </Select>
 
-                          <Textarea 
+                          <Textarea readOnly={!canMutate}
                             value={item.description}
                             onChange={(e) => handleUpdateServiceItem(index, 'description', e.target.value)}
                             className="h-16 text-xs resize-none"
@@ -746,20 +752,20 @@ export function WebsiteContentTab() {
                             <span className="text-[10px] font-semibold text-muted-foreground uppercase">
                               Fitur ({item.features?.length || 0})
                             </span>
-                            <Button
+                            {canMutate && <Button
                               variant="ghost"
                               size="icon"
                               className="h-4 w-4"
                               onClick={() => handleAddServiceFeature(index)}
                             >
                               <Plus className="h-3 w-3" />
-                            </Button>
+                            </Button>}
                           </div>
                           <div className="space-y-1">
                             {item.features?.map((feat, fIdx) => (
                               <div key={fIdx} className="flex gap-1 items-center">
                                 <div className="w-1 h-1 rounded-full bg-primary shrink-0" />
-                                <Input 
+                                <Input readOnly={!canMutate}
                                   value={feat}
                                   onChange={(e) => handleUpdateServiceFeatureText(index, fIdx, e.target.value)}
                                   className="h-5 text-[10px] px-1 bg-transparent border-none focus:bg-background focus:ring-0"
@@ -774,7 +780,7 @@ export function WebsiteContentTab() {
                           </div>
                         </div>
 
-                        <Select 
+                        <Select disabled={!canMutate}
                           value={item.icon} 
                           onValueChange={(val) => handleUpdateServiceItem(index, 'icon', val)}
                         >
@@ -801,12 +807,12 @@ export function WebsiteContentTab() {
             </div>
 
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveServices} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Layanan
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -820,14 +826,14 @@ export function WebsiteContentTab() {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <Label className="text-lg font-semibold">Daftar Keunggulan</Label>
-                <Button
+                {canMutate && <Button
                   size="sm"
                   variant="outline"
                   onClick={handleAddFeatureItem}
                   className="gap-2"
                 >
                   <Plus className="h-4 w-4" /> Tambah Poin
-                </Button>
+                </Button>}
               </div>
 
               <div className="grid gap-3 md:grid-cols-2">
@@ -840,39 +846,39 @@ export function WebsiteContentTab() {
                       {index + 1}
                     </div>
                     <div className="flex-1 space-y-1">
-                      <Input 
+                      <Input readOnly={!canMutate}
                         value={item.title}
                         placeholder="Judul Keunggulan"
                         onChange={(e) => handleUpdateFeatureItem(index, 'title', e.target.value)}
                         className="font-bold border-none h-7 px-0 focus-visible:ring-0 bg-transparent text-sm"
                       />
-                      <Input 
+                      <Input readOnly={!canMutate}
                         value={item.desc}
                         placeholder="Penjelasan singkat..."
                         onChange={(e) => handleUpdateFeatureItem(index, 'desc', e.target.value)}
                         className="text-xs border-none h-auto py-0 px-0 focus-visible:ring-0 bg-transparent text-muted-foreground"
                       />
                     </div>
-                    <Button 
+                    {canMutate && <Button
                       variant="ghost" 
                       size="icon" 
                       onClick={() => handleRemoveFeatureItem(index)}
                       className="h-6 w-6 text-muted-foreground hover:text-destructive"
                     >
                       <Trash2 className="h-3 w-3" />
-                    </Button>
+                    </Button>}
                   </div>
                 ))}
               </div>
             </div>
 
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveFeatures} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Keunggulan
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -892,13 +898,13 @@ export function WebsiteContentTab() {
                 <div className="space-y-3">
                   <Label>Warna Utama (Primary)</Label>
                   <div className="flex gap-3 items-center">
-                    <Input 
+                    <Input readOnly={!canMutate}
                       type="color" 
                       className="w-12 h-12 p-1 rounded-md cursor-pointer"
                       value={theme.primaryColor}
                       onChange={(e) => setTheme({ ...theme, primaryColor: e.target.value })}
                     />
-                    <Input 
+                    <Input readOnly={!canMutate}
                       type="text" 
                       value={theme.primaryColor}
                       onChange={(e) => setTheme({ ...theme, primaryColor: e.target.value })}
@@ -911,13 +917,13 @@ export function WebsiteContentTab() {
                 <div className="space-y-3">
                   <Label>Warna Aksen (Secondary)</Label>
                   <div className="flex gap-3 items-center">
-                    <Input 
+                    <Input readOnly={!canMutate}
                       type="color" 
                       className="w-12 h-12 p-1 rounded-md cursor-pointer"
                       value={theme.secondaryColor}
                       onChange={(e) => setTheme({ ...theme, secondaryColor: e.target.value })}
                     />
-                    <Input 
+                    <Input readOnly={!canMutate}
                       type="text" 
                       value={theme.secondaryColor}
                       onChange={(e) => setTheme({ ...theme, secondaryColor: e.target.value })}
@@ -934,7 +940,7 @@ export function WebsiteContentTab() {
                     <span>Ukuran Font (Skala)</span>
                     <span className="font-bold text-primary">{theme.fontScale}x</span>
                   </Label>
-                  <Slider 
+                  <Slider disabled={!canMutate}
                     min={0.8} 
                     max={1.2} 
                     step={0.05} 
@@ -950,7 +956,7 @@ export function WebsiteContentTab() {
 
                 <div className="space-y-3">
                   <Label>Jenis Font</Label>
-                  <Select 
+                  <Select disabled={!canMutate}
                     value={theme.fontFamily || "sans"} 
                     onValueChange={(val) => setTheme({ ...theme, fontFamily: val })}
                   >
@@ -990,12 +996,12 @@ export function WebsiteContentTab() {
             </div>
 
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveTheme} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Tema
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -1005,50 +1011,50 @@ export function WebsiteContentTab() {
                 <h4 className="font-medium">Promo Banner</h4>
                 <p className="text-sm text-muted-foreground">Banner berjalan di bagian atas website.</p>
               </div>
-              <Button
+              {canMutate && <Button
                 size="sm"
                 onClick={handleAddPromo}
                 className="gap-2"
               >
                 <Plus className="h-4 w-4" /> Tambah
-              </Button>
+              </Button>}
             </div>
             {promos.map((item, i) => (
               <div key={i} className="flex gap-4 items-center p-3 border rounded-lg">
-                <Switch 
+                <Switch disabled={!canMutate}
                   checked={item.isActive} 
                   onCheckedChange={(checked) => handleUpdatePromo(i, 'isActive', checked)} 
                 />
                 <div className="flex-1 space-y-2">
-                  <Input
+                  <Input readOnly={!canMutate}
                     value={item.title}
                     onChange={(e) => handleUpdatePromo(i, 'title', e.target.value)}
                     placeholder="Judul Promo"
                     className="font-bold"
                   />
-                  <Input
+                  <Input readOnly={!canMutate}
                     value={item.desc}
                     onChange={(e) => handleUpdatePromo(i, 'desc', e.target.value)}
                     placeholder="Deskripsi singkat"
                   />
                 </div>
-                <Button
+                {canMutate && <Button
                   variant="ghost"
                   size="icon"
                   onClick={() => handleRemovePromo(i)}
                   className="text-destructive"
                 >
                   <Trash2 className="h-4 w-4" />
-                </Button>
+                </Button>}
               </div>
             ))}
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSavePromos} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Promo
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 
@@ -1059,7 +1065,7 @@ export function WebsiteContentTab() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label>Instagram Link</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={footer.instagram}
                   onChange={(e) => setFooter({ ...footer, instagram: e.target.value })}
                   placeholder="https://instagram.com/..."
@@ -1067,7 +1073,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2">
                 <Label>WhatsApp Link</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={footer.whatsapp}
                   onChange={(e) => setFooter({ ...footer, whatsapp: e.target.value })}
                   placeholder="https://wa.me/..."
@@ -1075,7 +1081,7 @@ export function WebsiteContentTab() {
               </div>
               <div className="space-y-2">
                 <Label>Google Maps Link</Label>
-                <Input
+                <Input readOnly={!canMutate}
                   value={footer.maps}
                   onChange={(e) => setFooter({ ...footer, maps: e.target.value })}
                   placeholder="https://maps.google.com/..."
@@ -1083,12 +1089,12 @@ export function WebsiteContentTab() {
               </div>
             </div>
             <div className="flex justify-end pt-4 border-t">
-              <Button 
+              {canMutate && <Button
                 onClick={handleSaveFooter} 
                 className="gap-2 bg-primary text-primary-foreground"
               >
                 <Save className="h-4 w-4" /> Simpan Footer
-              </Button>
+              </Button>}
             </div>
           </TabsContent>
 

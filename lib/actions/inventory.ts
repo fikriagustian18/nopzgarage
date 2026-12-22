@@ -1,10 +1,12 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { isRoleAllowed } from "@/lib/authCheck";
 import { prisma } from "@/lib/prisma";
-import { createLog } from "./logs";
+import { createLog } from "@/lib/activityLog";
 
 export interface CreateSparePartInput {
   code: string;
@@ -32,9 +34,9 @@ interface SparePartUsageRow {
   revenue: unknown;
 }
 
-async function canManageInventory(): Promise<boolean> {
+async function canManageInventory(write = false): Promise<boolean> {
   const session = await auth();
-  return Boolean(session && isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN']));
+  return Boolean(session && (write ? canWrite(session.user?.role, ['OWNER', 'ADMIN']) : isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])));
 }
 
 function parseRequiredNumber(value: unknown): number | null {
@@ -127,7 +129,7 @@ export async function generateNextSparePartCode() {
 export async function createSparePart(data: CreateSparePartInput) {
   try {
     const session = await auth();
-    if (session?.user?.role !== 'OWNER') {
+    if (!session || !canWrite(session.user?.role, ['OWNER'])) {
       return { success: false, error: 'Hanya Owner yang dapat menetapkan harga barang baru.' };
     }
     if (!data.name?.trim() || !data.unit?.trim()) {
@@ -229,7 +231,7 @@ export async function createSparePart(data: CreateSparePartInput) {
 export async function updateSparePart(id: string, data: Partial<CreateSparePartInput>) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ['OWNER', 'ADMIN'])) {
+    if (!session || !canWrite(session.user?.role, ['OWNER', 'ADMIN'])) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     const existingPart = await prisma.sparePart.findUnique({ where: { id } });
@@ -254,10 +256,9 @@ export async function updateSparePart(id: string, data: Partial<CreateSparePartI
       return { success: false, error: 'Satuan barang wajib diisi.' };
     }
 
-    const isOwner = session.user.role === 'OWNER';
     const previousPrice = Number(existingPart.sellPrice);
-    if (!isOwner && sellPrice !== previousPrice) {
-      return { success: false, error: 'Hanya Owner yang dapat mengubah harga jual.' };
+    if (sellPrice !== previousPrice) {
+      return { success: false, error: 'Perubahan harga jual tidak diizinkan.' };
     }
     const stockChange = stock - existingPart.stock;
 
@@ -271,7 +272,6 @@ export async function updateSparePart(id: string, data: Partial<CreateSparePartI
         stock,
         minStock,
         buyPrice,
-        sellPrice: isOwner ? sellPrice : undefined,
       },
     });
 
@@ -323,7 +323,7 @@ export async function updateSparePart(id: string, data: Partial<CreateSparePartI
  */
 export async function deleteSparePart(id: string) {
   try {
-    if (!(await canManageInventory())) {
+    if (!(await canManageInventory(true))) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     await prisma.sparePart.update({
@@ -358,7 +358,7 @@ export async function deleteSparePart(id: string) {
  */
 export async function reactivateSparePart(id: string) {
   try {
-    if (!(await canManageInventory())) {
+    if (!(await canManageInventory(true))) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     await prisma.sparePart.update({
@@ -546,7 +546,7 @@ export async function addStock(
   date: string | Date
 ) {
   try {
-    if (!(await canManageInventory())) {
+    if (!(await canManageInventory(true))) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     const parsedQuantity = parseRequiredNumber(quantity);
@@ -619,7 +619,7 @@ export async function reduceStock(
   date: string | Date
 ) {
   try {
-    if (!(await canManageInventory())) {
+    if (!(await canManageInventory(true))) {
       return { success: false, error: 'Access denied: Only Owner and Admin can update inventory.' };
     }
     const parsedQuantity = parseRequiredNumber(quantity);

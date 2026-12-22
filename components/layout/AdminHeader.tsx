@@ -7,7 +7,7 @@ import { LogOut, User, Globe, ChevronDown } from "lucide-react";
 import { ThemeToggle } from "@/components/shared/ThemeToggle";
 import { NotificationPanel } from "@/components/shared/NotificationPanel";
 import { MobileSidebar } from "./MobileSidebar";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 import {
   DropdownMenu,
   DropdownMenuContent,

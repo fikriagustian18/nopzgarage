@@ -11,7 +11,7 @@ cloudinary.config({
 
 export async function POST(request: NextRequest) {
   const session = await auth();
-  if (!session || !["ADMIN", "OWNER"].includes(session.user.role)) {
+  if (!session || session.user?.role !== "ADMIN") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

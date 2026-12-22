@@ -1,5 +1,7 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
@@ -82,6 +84,7 @@ interface RawPayroll extends Omit<Payroll, "detailsParsed"> {
 
 export default function Page() {
   const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
   const userRole = session?.user?.role;
   const isOwner = userRole === "OWNER";
 
@@ -269,13 +272,13 @@ export default function Page() {
               <RefreshCw className="h-4 w-4" /> Refresh Data
             </Button>
             {isOwner && (
-              <Button
+              (canMutate && <Button
                 size="default"
                 onClick={() => setGenerateOpen(true)}
                 className="gap-2 bg-primary hover:bg-primary/95 text-white"
               >
                 <Plus className="h-4 w-4" /> Generate Gaji
-              </Button>
+              </Button>)
             )}
           </div>
         </div>
@@ -461,7 +464,7 @@ export default function Page() {
 
         {/* Bulk Generate Payroll Dialog (Owner Only) */}
         {isOwner && (
-          <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
+          (canMutate && <Dialog open={generateOpen} onOpenChange={setGenerateOpen}>
             <DialogContent className="sm:max-w-[425px]">
               <form onSubmit={handleBulkGenerate}>
                 <DialogHeader>
@@ -520,7 +523,7 @@ export default function Page() {
                 </DialogFooter>
               </form>
             </DialogContent>
-          </Dialog>
+          </Dialog>)
         )}
 
         {/* Detail Slip Gaji View Dialog */}

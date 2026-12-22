@@ -8,17 +8,18 @@ import { Button } from '@/components/ui/Button';
 interface QueueCapacityProps {
   arrival?: string;
   editable?: boolean;
+  showToday?: boolean;
 }
 
 /** Show availability for the selected WIB date, or today's admin controls. */
-export function QueueCapacity({ arrival, editable = false }: QueueCapacityProps) {
+export function QueueCapacity({ arrival, editable = false, showToday = false }: QueueCapacityProps) {
   const day = arrival?.slice(0, 10);
   const [capacity, setCapacity] = useState<Awaited<ReturnType<typeof getCapacity>>>();
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!editable && !day) {
+    if (!editable && !showToday && !day) {
       return;
     }
     let active = true;
@@ -40,7 +41,7 @@ export function QueueCapacity({ arrival, editable = false }: QueueCapacityProps)
       active = false;
       clearInterval(timer);
     };
-  }, [day, editable]);
+  }, [day, editable, showToday]);
 
   async function handleSave(data: FormData) {
     setSaving(true);
@@ -58,12 +59,12 @@ export function QueueCapacity({ arrival, editable = false }: QueueCapacityProps)
     }
   }
 
-  if (!editable && !day) {
+  if (!editable && !showToday && !day) {
     return null;
   }
   const status = capacity === undefined ? 'Memeriksa kuota...' : !capacity
     ? 'Kuota belum dapat diperiksa.'
-    : capacity.remaining === 0 ? 'Kuota penuh.' : `Tersisa ${capacity.remaining} dari ${capacity.limit} slot.`;
+    : capacity.remaining === 0 && !showToday ? 'Kuota penuh.' : `Tersisa ${capacity.remaining} dari ${capacity.limit} slot.`;
   if (!editable || !capacity) {
     return <span role="status" className="text-xs">WIB ? {status}</span>;
   }

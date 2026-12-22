@@ -28,7 +28,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 import { searchOrderByPlate } from "@/lib/actions/orderStatus";
 import { formatDetailDate, formatOrderNo } from "@/lib/utils";
-import { normalizeRole } from "@/lib/authCheck";
+import { normalizeRole } from "@/lib/roles";
 
 interface GeneralSettings {
   phone?: string;

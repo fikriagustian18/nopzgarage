@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -54,6 +57,9 @@ interface Jabatan {
 }
 
 export default function Page() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const router = useRouter();
   const [jabatans, setJabatans] = useState<Jabatan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -238,7 +244,7 @@ export default function Page() {
             >
               <RefreshCw className="h-4 w-4" /> Refresh Data
             </Button>
-            <Button
+            {canMutate && <Button
               size="default"
               onClick={() => {
                 setFormData({ name: "", description: "" });
@@ -247,7 +253,7 @@ export default function Page() {
               className="gap-2 bg-primary hover:bg-primary/95 text-white"
             >
               <Plus className="h-4 w-4" /> Tambah Jabatan
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -315,7 +321,7 @@ export default function Page() {
                         </TableCell>
                         <TableCell className="text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <Button
+                            {canMutate && <Button
                               size="sm"
                               variant="outline"
                               className="h-8 w-8 p-0"
@@ -323,8 +329,8 @@ export default function Page() {
                               onClick={() => openEdit(j)}
                             >
                               <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
+                            </Button>}
+                            {canMutate && <Button
                               size="sm"
                               variant="ghost"
                               className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
@@ -332,7 +338,7 @@ export default function Page() {
                               onClick={() => openDelete(j)}
                             >
                               <Trash2 className="h-4 w-4" />
-                            </Button>
+                            </Button>}
                           </div>
                         </TableCell>
                       </TableRow>
@@ -345,7 +351,7 @@ export default function Page() {
         </Card>
 
         {/* Add Position Dialog */}
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        {canMutate && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogContent className="sm:max-w-[425px]">
             <form onSubmit={handleCreate}>
               <DialogHeader>
@@ -395,10 +401,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Edit Position Dialog */}
-        <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        {canMutate && <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent className="sm:max-w-[425px]">
             <form onSubmit={handleUpdate}>
               <DialogHeader>
@@ -446,10 +452,10 @@ export default function Page() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
 
         {/* Delete Position Dialog */}
-        <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+        {canMutate && <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
           <DialogContent className="sm:max-w-[400px]">
             <DialogHeader>
               <DialogTitle className="font-bold text-red-600">Hapus Data Jabatan</DialogTitle>
@@ -482,7 +488,7 @@ export default function Page() {
               </Button>
             </DialogFooter>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
     </RoleGuard>
   );

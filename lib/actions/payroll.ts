@@ -1,5 +1,7 @@
 "use server";
 
+import { canWrite } from "@/lib/roles";
+
 import { endOfDay, startOfDay } from "date-fns";
 import { revalidatePath } from "next/cache";
 import type { PayrollStatus } from "@prisma/client";
@@ -269,7 +271,7 @@ async function createPayrollForEmployee(data: GeneratePayrollInput) {
 export async function generatePayroll(data: GeneratePayrollInput) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ["OWNER"])) {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can generate payroll." };
     }
 
@@ -375,7 +377,7 @@ export async function updatePayroll(
 ) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ["OWNER"])) {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can update payroll." };
     }
 
@@ -428,7 +430,7 @@ export async function updatePayroll(
 export async function deletePayroll(payrollId: string) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ["OWNER"])) {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can delete payroll." };
     }
 
@@ -500,7 +502,7 @@ export async function getEmployeeSummary(employeeId: string) {
 export async function bulkGeneratePayroll(startDate: Date, endDate: Date) {
   try {
     const session = await auth();
-    if (!session || !isRoleAllowed(session.user?.role, ["OWNER"])) {
+    if (!session || !canWrite(session.user?.role, ["OWNER"])) {
       return { success: false, error: "Access denied: Only Owner can generate payroll." };
     }
 

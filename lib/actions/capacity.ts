@@ -1,9 +1,10 @@
 'use server';
 
+import { canWrite } from "@/lib/roles";
+
 import { revalidatePath } from 'next/cache';
 
 import { auth } from '@/lib/auth';
-import { isRoleAllowed } from '@/lib/authCheck';
 import { prisma } from '@/lib/prisma';
 import { isQueueLimit, QUOTA_KEY } from '@/lib/queue';
 import { lockQueue, readCapacity } from '@/lib/queueServer';
@@ -20,7 +21,7 @@ export async function getCapacity(day?: string) {
 /** Apply the new limit to future admissions, preserving existing orders. */
 export async function saveCapacity(value: unknown) {
   const session = await auth();
-  if (!isRoleAllowed(session?.user?.role, ['OWNER', 'ADMIN']) || !isQueueLimit(value)) {
+  if (!canWrite(session?.user?.role, ['OWNER', 'ADMIN']) || !isQueueLimit(value)) {
     return false;
   }
   await prisma.$transaction(async (tx) => {

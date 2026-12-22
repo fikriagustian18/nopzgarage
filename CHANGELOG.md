@@ -12,11 +12,19 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Changed
 
-* Owner dapat membuka Pelayanan dari menu desktop dan seluler serta menambah, mengedit, dan memproses pesanan seperti Admin tanpa berganti akun.
+* Owner tetap dapat melihat Pelayanan, tetapi tidak lagi dapat mengubah data internal, termasuk profil dan kata sandi sendiri. Izin Admin dan Employee tidak bertambah. [Hak akses internal](README.md#hak-akses-internal) merinci tindakan yang belum memiliki operator.
 * Laporan keuangan khusus Owner dan ekspor PDF/Excel kini menggunakan satu tanggal WIB, bukan rentang tanggal. Periode grafik dashboard dan payroll tidak berubah.
 
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
+### Security
+
+* Server menolak perubahan internal oleh Owner. Unggah dibatasi untuk Admin, pencatatan log dilakukan di server, dan pembacaan jabatan kosong tidak lagi menulis data bawaan.
+* Halaman `/query` mengembalikan 404 untuk semua peran dan ketiga aksi lama menolak eksekusi.
+
+### Known Issues
+
+* Tab **Stok Masuk** dan **Stok Keluar** masih dapat dipilih Owner pada detail sparepart. Formulir tidak tersedia dan server menolak perubahan stok.
 
 ### Fixed
 

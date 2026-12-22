@@ -1,5 +1,8 @@
 "use client";
 
+import { canWrite } from "@/lib/roles";
+import { useSession } from "next-auth/react";
+
 import { useState, useEffect } from "react";
 import {
   Share2,
@@ -66,6 +69,9 @@ const PLATFORM_COLORS = {
 
 
 export function SocialEmbedsManager() {
+  const { data: session } = useSession();
+  const canMutate = canWrite(session?.user?.role, ["OWNER"]);
+
   const [items, setItems] = useState<SocialEmbedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -199,7 +205,7 @@ export function SocialEmbedsManager() {
           </p>
         </div>
 
-        <Dialog
+        {canMutate && <Dialog
           open={dialogOpen}
           onOpenChange={handleDialogClose}
         >
@@ -345,7 +351,7 @@ export function SocialEmbedsManager() {
               </div>
             </form>
           </DialogContent>
-        </Dialog>
+        </Dialog>}
       </div>
 
       {/* Filter */}
@@ -413,14 +419,14 @@ export function SocialEmbedsManager() {
                       {item.platform}
                     </div>
                     <div className="opacity-0 group-hover:opacity-100 transition-opacity flex gap-1">
-                      <Button
+                      {canMutate && <Button
                         size="icon"
                         variant="ghost"
                         onClick={() => handleEdit(item)}
                       >
                         <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
+                      </Button>}
+                      {canMutate && <Button
                         size="icon"
                         variant="ghost"
                         onClick={() => handleToggleActive(item)}
@@ -430,14 +436,14 @@ export function SocialEmbedsManager() {
                         ) : (
                           <EyeOff className="h-4 w-4" />
                         )}
-                      </Button>
-                      <Button
+                      </Button>}
+                      {canMutate && <Button
                         size="icon"
                         variant="ghost"
                         onClick={() => handleDelete(item.id)}
                       >
                         <Trash2 className="h-4 w-4" />
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
 
