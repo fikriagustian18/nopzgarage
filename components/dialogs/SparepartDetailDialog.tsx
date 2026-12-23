@@ -183,41 +183,43 @@ export function SparepartDetailDialog({
         </DialogHeader>
 
         {/* Tab Selector */}
-        <div className="flex border-b border-border gap-2 mt-2">
-          <button
-            type="button"
-            className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === "detail"
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => setActiveTab("detail")}
-          >
-            Rincian
-          </button>
-          <button
-            type="button"
-            className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === "stockIn"
-                ? "border-emerald-600 text-emerald-600"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => setActiveTab("stockIn")}
-          >
-            + Stok Masuk
-          </button>
-          <button
-            type="button"
-            className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === "stockOut"
-                ? "border-orange-600 text-orange-600"
-                : "border-transparent text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => setActiveTab("stockOut")}
-          >
-            - Stok Keluar
-          </button>
-        </div>
+        {canAdjustStock && (
+          <div className="flex border-b border-border gap-2 mt-2">
+            <button
+              type="button"
+              className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === "detail"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => setActiveTab("detail")}
+            >
+              Rincian
+            </button>
+            <button
+              type="button"
+              className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === "stockIn"
+                  ? "border-emerald-600 text-emerald-600"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => setActiveTab("stockIn")}
+            >
+              + Stok Masuk
+            </button>
+            <button
+              type="button"
+              className={`pb-2 px-3 text-sm font-semibold border-b-2 transition-colors ${
+                activeTab === "stockOut"
+                  ? "border-orange-600 text-orange-600"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+              onClick={() => setActiveTab("stockOut")}
+            >
+              - Stok Keluar
+            </button>
+          </div>
+        )}
 
         {/* Content: Rincian */}
         {(!canAdjustStock || activeTab === "detail") && (

@@ -86,6 +86,8 @@ Modul Inventori mengelola seluruh katalog suku cadang dan parts bengkel. Setiap 
 
 Fitur pencarian memungkinkan admin menemukan part dengan cepat berdasarkan kode atau nama. Admin dapat menyesuaikan stok, mengubah data selain harga jual, serta menonaktifkan atau mengaktifkan kembali part. Belum ada peran yang dapat menambah part atau mengubah harga jual. Sistem juga menghitung margin keuntungan per item (selisih harga jual dan harga beli) dan menampilkan total nilai inventori. Ketika order diproses dan sparepart digunakan, stok akan otomatis berkurang berdasarkan quantity yang digunakan.
 
+Di **Detail Barang**, Owner dapat melihat rincian, status, dan jumlah stok. Tab **Stok Masuk** dan **Stok Keluar**, beserta formulirnya, hanya tersedia untuk Admin.
+
 ### 5. Manajemen Karyawan (`/admin/employees`)
 
 Modul Karyawan mengelola data seluruh staff bengkel termasuk mekanik, helper, kasir, dan admin. Tampilan utama didesain dalam bentuk **Card Grid** interaktif dan memiliki **Pagination** di sudut kanan bawah. Setiap kartu karyawan menampilkan nama, inisial avatar, ID unik, status keaktifan (`"Aktif"` atau `"Non"`), nomor telepon, skema gaji, dan nominal/persentase rate gaji. 

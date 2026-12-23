@@ -22,12 +22,9 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 * Server menolak perubahan internal oleh Owner. Unggah dibatasi untuk Admin, pencatatan log dilakukan di server, dan pembacaan jabatan kosong tidak lagi menulis data bawaan.
 * Halaman `/query` mengembalikan 404 untuk semua peran dan ketiga aksi lama menolak eksekusi.
 
-### Known Issues
-
-* Tab **Stok Masuk** dan **Stok Keluar** masih dapat dipilih Owner pada detail sparepart. Formulir tidak tersedia dan server menolak perubahan stok.
-
 ### Fixed
 
+- Tab **Stok Masuk** dan **Stok Keluar** tidak lagi ditampilkan kepada Owner di detail sparepart. Owner tetap dapat membaca stok dan Admin tetap dapat menyesuaikannya. Perbaikan ini tidak mengubah izin server.
 - Log pesanan dan pembayaran mencatat identitas dan peran pelaku dari sesi, bukan label Admin tetap.
 - Rekap menghitung cicilan pada tanggal pembayaran dan memisahkan pesanan masuk dari penerimaan kas. Pemasukan lain, gaji, dan HPP mengikuti klasifikasi transaksi. Saldo historis yang belum dihitung ditandai **Tidak tersedia**.
 - Filter metode bayar menggunakan pembayaran pada tanggal terpilih, termasuk beberapa metode untuk satu pesanan, tanpa mengubah total kas harian.

@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { test } from "node:test";
 import vm from "node:vm";
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 
 // Exercise the real action entry points without a database or external services.
@@ -16,7 +18,8 @@ function loadModule(file, mocks = {}, cache = new Map()) {
   cache.set(filename, loaded);
   const localRequire = createRequire(filename);
   const source = ts.transpileModule(readFileSync(filename, "utf8"), {
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true },
+    fileName: filename,
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const run = vm.runInThisContext(`(function (require, module, exports) { ${source}\n})`, { filename });
   run((id) => {
@@ -35,6 +38,33 @@ function loadModule(file, mocks = {}, cache = new Map()) {
     return localRequire(id);
   }, loaded, loaded.exports);
   return loaded.exports;
+}
+
+for (const [permission, props] of [["denied", { canAdjustStock: false }], ["omitted", {}], ["granted", { canAdjustStock: true }]]) {
+  test(`stock detail renders adjustment controls only with permission: ${permission}`, () => {
+    const content = ({ children }) => createElement(Fragment, null, children);
+    const { SparepartDetailDialog } = loadModule("components/dialogs/SparepartDetailDialog.tsx", {
+      "@/components/ui/Dialog": { Dialog: content, DialogContent: content, DialogHeader: content, DialogTitle: "h2", DialogDescription: "p" },
+      "@/components/ui/Button": { Button: "button" },
+      "@/components/ui/Badge": { Badge: "span" },
+      "@/components/ui/Input": { Input: "input" },
+      "@/components/ui/Label": { Label: "label" },
+      "@/hooks/useToast": {},
+      "@/lib/actions/inventory": {},
+    });
+    const html = renderToStaticMarkup(createElement(SparepartDetailDialog, {
+      open: true, ...props,
+      sparepart: { id: "part", code: "P01", name: "Filter oli", unit: "pcs", stock: 5, minStock: 1, buyPrice: 100, sellPrice: 120, isActive: true },
+    }));
+    assert.match(html, /Filter oli/);
+    assert.match(html, /Tersedia/);
+    assert.match(html, /Stok Saat Ini/);
+    for (const [direction, prefix] of [["Masuk", "+"], ["Keluar", "-"]]) {
+      assert.equal(html.includes(`>${prefix} Stok ${direction}</button>`), permission === "granted", direction);
+      assert.equal(html.includes(`Input Stok ${direction}`), permission === "granted", `Input ${direction}`);
+    }
+    assert.doesNotMatch(html, /<form\b/);
+  });
 }
 
 test("write policy honors the operation allowlist and denies Owner and unknown roles", () => {
