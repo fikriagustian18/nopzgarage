@@ -5,7 +5,7 @@ import {
   calculatePeriodFinancialActivity,
   isCogsPayment,
 } from "@/lib/finance/reportCalculations";
-import { reportDay } from "@/lib/finance/reportDay";
+import { reportPeriod } from "@/lib/finance/reportDay";
 import { prisma } from "@/lib/prisma";
 import { serializeData } from "@/lib/utils";
 
@@ -30,7 +30,7 @@ function toNumber(val: unknown): number {
 /**
  * Generates comprehensive financial reports including income statement and cash flow activity.
  * 
- * @param date - Calendar date in WIB.
+ * @param date - WIB calendar period: YYYY-MM-DD, YYYY-MM, or YYYY.
  * @returns Financial reports payload.
  */
 export async function getFinancialReports(date: string) {
@@ -41,8 +41,8 @@ export async function getFinancialReports(date: string) {
     }
 
 
-    const day = reportDay(date);
-    if (!day) return { success: false, error: "Tanggal laporan tidak valid." };
+    const range = reportPeriod(date);
+    if (!range) return { success: false, error: "Tanggal laporan tidak valid." };
 
     const [allAccounts, payments] = await Promise.all([
       prisma.account.findMany({
@@ -51,7 +51,7 @@ export async function getFinancialReports(date: string) {
         orderBy: { code: "asc" },
       }),
       prisma.payment.findMany({
-        where: { date: day, amount: { gt: 0 }, type: { in: ["ORDER_PAYMENT", "INCOME", "EXPENSE", "PAYROLL"] } },
+        where: { date: range, amount: { gt: 0 }, type: { in: ["ORDER_PAYMENT", "INCOME", "EXPENSE", "PAYROLL"] } },
         select: {
           id: true, date: true, amount: true, type: true, note: true, orderId: true, employeeId: true,
           order: { select: { items: true } },
@@ -226,17 +226,17 @@ export async function getOperationalReports(date: string) {
       return { success: false, error: 'Akses ditolak: Hanya Owner yang dapat mengakses laporan operasional.' };
     }
 
-    const day = reportDay(date);
-    if (!day) return { success: false, error: "Tanggal laporan tidak valid." };
+    const range = reportPeriod(date);
+    if (!range) return { success: false, error: "Tanggal laporan tidak valid." };
 
     const orders = await prisma.order.findMany({
-      where: { createdAt: day },
+      where: { createdAt: range },
       select: {
         id: true, custName: true, vehicle: true, plateNumber: true, status: true, paymentStatus: true,
         createdAt: true, items: true, totalPrice: true,
         mechanic: { select: { name: true } },
         payments: {
-          where: { date: day, type: "ORDER_PAYMENT", amount: { gt: 0 } },
+          where: { date: range, type: "ORDER_PAYMENT", amount: { gt: 0 } },
           select: { paymentMethod: true },
           distinct: ["paymentMethod"],
           orderBy: { paymentMethod: "asc" },

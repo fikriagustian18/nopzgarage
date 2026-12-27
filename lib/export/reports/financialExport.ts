@@ -3,8 +3,15 @@ import { PDFGenerator, formatCurrency } from "../pdfGenerator";
 import { ExcelGenerator, formatExcelCurrency } from "../excelGenerator";
 import type { ExportFormat, PageOrientation, CashFlowData, CombinedFinancialExportData } from "../types";
 
+const REPORT_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
 function formatReportDate(value: string | Date): string {
-  return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(value));
+  return REPORT_DATE_FORMATTER.format(new Date(value));
 }
 
 /**
@@ -197,6 +204,7 @@ function exportCombinedFinancialReportToPDF(
   }
 
   if (data.receipts) pdf.addText("Pesanan Masuk", { bold: true });
+  if (data.orderFilterLabel) pdf.addText(`Filter pesanan: ${data.orderFilterLabel}`);
   const revenueHeaders = [
     "No",
     "Tanggal",
@@ -345,7 +353,10 @@ async function exportCombinedFinancialReportToExcel(
   // Sheet 2: Pendapatan
   excel.createSheet(data.receipts ? "Pesanan Masuk" : "Data Pendapatan");
   excel.addLetterhead(data.letterhead);
-  excel.addTitle(data.receipts ? "PESANAN MASUK" : "DAFTAR TRANSAKSI PENDAPATAN & PEMASUKAN", `Periode: ${data.period}`);
+  const orderSubtitle = data.orderFilterLabel
+    ? `Periode: ${data.period} | Filter pesanan: ${data.orderFilterLabel}`
+    : `Periode: ${data.period}`;
+  excel.addTitle(data.receipts ? "PESANAN MASUK" : "DAFTAR TRANSAKSI PENDAPATAN & PEMASUKAN", orderSubtitle);
 
   const orderHeaders = [
     "No",

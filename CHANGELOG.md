@@ -8,13 +8,13 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Added
 
+* Owner dapat memilih laporan keuangan **Bulanan** dan **Tahunan** di `/admin/reports`. Grafik arus kas menampilkan rincian per hari untuk satu bulan atau per bulan untuk satu tahun kalender, termasuk interval tanpa transaksi.
 * Pilihan periode **7 hari terakhir** dan **30 hari terakhir** pada Grafik Pendapatan dashboard admin, termasuk hari ini dan nilai Rp0 untuk hari tanpa pendapatan. Tampilan awal tetap 7 hari dan dropdown menggunakan komponen Select bersama.
 
 ### Changed
 
 * Owner tetap dapat melihat Pelayanan, tetapi tidak lagi dapat mengubah data internal, termasuk profil dan kata sandi sendiri. Izin Admin dan Employee tidak bertambah. [Hak akses internal](README.md#hak-akses-internal) merinci tindakan yang belum memiliki operator.
-* Laporan keuangan khusus Owner dan ekspor PDF/Excel kini menggunakan satu tanggal WIB, bukan rentang tanggal. Periode grafik dashboard dan payroll tidak berubah.
-
+* Laporan keuangan dan ekspor PDF/Excel mengikuti periode aktif dalam WIB. Tampilan awal tetap **Harian** untuk hari ini. Ekspor laporan keuangan mencantumkan filter pada bagian pesanan. Periode grafik dashboard dan payroll tidak berubah.
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
 ### Security
@@ -27,13 +27,13 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 - Tab **Stok Masuk** dan **Stok Keluar** tidak lagi ditampilkan kepada Owner di detail sparepart. Owner tetap dapat membaca stok dan Admin tetap dapat menyesuaikannya. Perbaikan ini tidak mengubah izin server.
 - Log pesanan dan pembayaran mencatat identitas dan peran pelaku dari sesi, bukan label Admin tetap.
 - Rekap menghitung cicilan pada tanggal pembayaran dan memisahkan pesanan masuk dari penerimaan kas. Pemasukan lain, gaji, dan HPP mengikuti klasifikasi transaksi. Saldo historis yang belum dihitung ditandai **Tidak tersedia**.
-- Filter metode bayar menggunakan pembayaran pada tanggal terpilih, termasuk beberapa metode untuk satu pesanan, tanpa mengubah total kas harian.
+- Filter metode bayar menggunakan pembayaran dalam periode aktif, termasuk beberapa metode untuk satu pesanan, tanpa mengubah total kas periode tersebut.
 
 - Memperbaiki error `Cannot read properties of undefined (reading 'slice')` pada riwayat pekerjaan dashboard karyawan. Server Action `getEmployeeDetail()` di [`lib/actions/employees.ts`](lib/actions/employees.ts) kini mengambil `custName` dari order dan menyertakan `order.id` serta `order.custName` pada setiap entri `orderFees`, baik fee eksplisit dari item order maupun komisi hasil perhitungan. [`EmployeeDashboardClient.tsx`](app/employee/EmployeeDashboardClient.tsx) dapat menampilkan ID singkat order dan nama pelanggan dengan data yang lengkap.
 
 ### Documentation
 
-* Memperbarui [panduan akses Owner dan rekap harian](README.md), termasuk contoh cicilan lintas hari dan perbedaan dengan grafik dashboard.
+* Memperbarui [panduan laporan keuangan Owner](README.md) dengan cara memilih periode, contoh cicilan lintas tahun, dan perbedaan dengan grafik dashboard.
 
 * Memperbarui deskripsi dashboard admin, definisi pendapatan grafik, perilaku pemuatan data, dan catatan ketidaksesuaian kode lama di [README.md](README.md).
 

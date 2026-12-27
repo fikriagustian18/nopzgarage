@@ -40,6 +40,86 @@ function loadModule(file, mocks = {}, cache = new Map()) {
   return loaded.exports;
 }
 
+test("report actions enforce OWNER and use the same half-open WIB period", async () => {
+  let session = null;
+  const queries = [];
+  const rows = [
+    { id: "dec", date: new Date("2025-12-31T16:59:59.999Z"), type: "ORDER_PAYMENT", amount: 100000 },
+    { id: "jan", date: new Date("2025-12-31T17:00:00.000Z"), type: "ORDER_PAYMENT", amount: 200000 },
+    { id: "expense", date: new Date("2026-01-20T00:00:00.000Z"), type: "EXPENSE", amount: 50000 },
+    { id: "income", date: new Date("2026-06-12T00:00:00.000Z"), type: "INCOME", amount: 75000 },
+    { id: "payroll", date: new Date("2026-11-30T17:00:00.000Z"), type: "PAYROLL", amount: 30000 },
+  ];
+  const { getFinancialReports, getOperationalReports } = loadModule("lib/actions/finance.ts", {
+    "@/lib/auth": { auth: async () => session },
+    "@/lib/utils": { serializeData: (data) => data },
+    "@/lib/prisma": { prisma: {
+      account: { findMany: async () => [] },
+      payment: { findMany: async ({ where }) => {
+        queries.push(where.date);
+        return rows.filter(({ date }) => date >= where.date.gte && date < where.date.lt);
+      } },
+      order: { findMany: async ({ where, select }) => {
+        queries.push(where.createdAt, select.payments.where.date);
+        return [];
+      } },
+    } },
+  });
+  for (const action of [getFinancialReports, getOperationalReports]) {
+    for (const denied of [null, { user: { role: "ADMIN" } }]) {
+      session = denied;
+      assert.equal((await action("2026")).success, false);
+    }
+    session = { user: { role: "OWNER" } };
+    assert.equal((await action("2026-13")).success, false);
+  }
+  assert.equal(queries.length, 0);
+  const totals = { totalRevenue: 0, totalExpense: 0, netIncome: 0 };
+  for (let month = 1; month <= 12; month += 1) {
+    const period = `2026-${String(month).padStart(2, "0")}`;
+    const financial = await getFinancialReports(period);
+    const operational = await getOperationalReports(period);
+    assert.equal(financial.success, true);
+    assert.equal(operational.success, true);
+    const { incomeStatement, cashFlowStatement } = financial.data;
+    if (month === 1) {
+      assert.deepEqual(cashFlowStatement.transactions.map(({ id }) => id), ["jan", "expense"]);
+      assert.equal(incomeStatement.netIncome, 150000);
+    }
+    if (month === 2) {
+      assert.deepEqual(cashFlowStatement.transactions, []);
+      assert.equal(incomeStatement.netIncome, 0);
+    }
+    if (month === 12) {
+      assert.equal(incomeStatement.totalRevenue, 0);
+      assert.equal(incomeStatement.netIncome, -30000);
+    }
+    for (const key of Object.keys(totals)) {
+      totals[key] += incomeStatement[key];
+    }
+    assert.equal(queries.length, 3);
+    const [payment, order, orderPayment] = queries.splice(0);
+    assert.deepEqual(payment, order);
+    assert.deepEqual(payment, orderPayment);
+    assert.equal(payment.gte.getTime(), Date.UTC(2026, month - 1, 1) - 7 * 3_600_000);
+    assert.equal(payment.lt.getTime(), Date.UTC(2026, month, 1) - 7 * 3_600_000);
+  }
+  const annual = await getFinancialReports("2026");
+  assert.equal(annual.success, true);
+  assert.equal((await getOperationalReports("2026")).success, true);
+  assert.deepEqual(annual.data.cashFlowStatement.transactions.map(({ id }) => id), ["jan", "expense", "income", "payroll"]);
+  assert.deepEqual(totals, { totalRevenue: 275000, totalExpense: 80000, netIncome: 195000 });
+  for (const key of Object.keys(totals)) {
+    assert.equal(annual.data.incomeStatement[key], totals[key]);
+  }
+  assert.equal(annual.data.cashFlowStatement.netChange, totals.netIncome);
+  assert.equal(queries.length, 3);
+  for (const range of queries) {
+    assert.equal(range.gte.toISOString(), "2025-12-31T17:00:00.000Z");
+    assert.equal(range.lt.toISOString(), "2026-12-31T17:00:00.000Z");
+  }
+});
+
 for (const [permission, props] of [["denied", { canAdjustStock: false }], ["omitted", {}], ["granted", { canAdjustStock: true }]]) {
   test(`stock detail renders adjustment controls only with permission: ${permission}`, () => {
     const content = ({ children }) => createElement(Fragment, null, children);

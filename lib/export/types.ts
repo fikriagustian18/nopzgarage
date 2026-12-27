@@ -266,6 +266,7 @@ export interface CombinedIncomeStatementAccounts {
  */
 export interface CombinedFinancialExportData {
   period: string;
+  orderFilterLabel?: string;
   totalRevenue: number;
   totalExpense: number;
   netIncome: number;

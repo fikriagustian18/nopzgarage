@@ -1,7 +1,7 @@
 "use client";
 
 // 1. External Libraries
-import { reportDate } from "@/lib/finance/reportDay";
+import { buildCashFlowSeries, reportDate, reportPeriod } from "@/lib/finance/reportDay";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -196,9 +196,18 @@ export default function Page() {
     return `Rp ${Number(val).toLocaleString("id-ID")}`;
   }
 
+  function handlePeriodChange(value: string) {
+    if (value === date || !reportPeriod(value)) {
+      return;
+    }
+    setError("");
+    setLoading(true);
+    setDate(value);
+  }
+
   // Reset Filters
   function handleResetFilters() {
-    setDate(reportDate());
+    handlePeriodChange(reportDate().slice(0, date.length));
     setFilterType("ALL");
     setFilterPaymentMethod("ALL");
   }
@@ -252,7 +261,11 @@ export default function Page() {
   }, [filteredOrders, reportData]);
 
   // --- Chart 1: Cash Flow Line Chart Data (memoized) ---
-  const cashFlowChartData = [{ date: formatIndonesianDate(date), Pendapatan: totalRevenue, Pengeluaran: totalExpense }];
+  const periodLabel = formatReportPeriod(date);
+  const cashFlowChartData = useMemo(
+    () => buildCashFlowSeries(date, reportData?.cashFlowStatement?.transactions ?? []),
+    [date, reportData]
+  );
 
   // --- Chart 2: Donut Chart & Tables Data (memoized) ---
   const { serviceRevenue, partRevenue, otherRevenue, serviceTxCount, partTxCount, otherTxCount, categoryTotal, donutChartData } = useMemo(() => {
@@ -334,7 +347,11 @@ export default function Page() {
 
   // --- Memoized Export Data ---
   const combinedExportData = useMemo<CombinedFinancialExportData>(() => ({
-    period: `${formatIndonesianDate(date)}`,
+    period: periodLabel,
+    orderFilterLabel: [
+      { ALL: "Semua jenis", SERVICE: "Servis", PART: "Suku cadang", OTHER: "Lain-lain" }[filterType],
+      { ALL: "Semua metode", CASH: "Tunai", TRANSFER: "Transfer Bank", QRIS: "QRIS", CARD: "Kartu Kredit/Debit" }[filterPaymentMethod],
+    ].join(" / "),
     totalRevenue,
     totalExpense,
     netIncome: netProfit,
@@ -375,14 +392,14 @@ export default function Page() {
         }
       : undefined,
     letterhead: companySettings || undefined,
-  }), [receipts, filteredOrders, filteredExpenses, totalRevenue, totalExpense, netProfit, date, reportData, companySettings]);
+  }), [receipts, filteredOrders, filteredExpenses, totalRevenue, totalExpense, netProfit, periodLabel, reportData, companySettings, filterType, filterPaymentMethod]);
 
   const cashFlowExportData = useMemo<CashFlowData | null>(() => {
     if (!reportData?.cashFlowStatement) {
       return null;
     }
     return {
-      period: `${formatIndonesianDate(date)}`,
+      period: periodLabel,
       beginningCash: reportData.cashFlowStatement.beginningCash,
       inflowRevenue: reportData.cashFlowStatement.inflowRevenue,
       inflowOther: reportData.cashFlowStatement.inflowOther,
@@ -404,13 +421,17 @@ export default function Page() {
       })),
       letterhead: companySettings || undefined,
     };
-  }, [reportData, date, companySettings]);
+  }, [reportData, periodLabel, companySettings]);
 
   // --- Early returns (after all hooks) ---
   if (!error && (loading || loadedDate !== date)) {
     return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <RefreshCw className="h-8 w-8 animate-spin text-primary" />
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background p-4">
+        <ReportPeriodPicker key={date} period={date} onChange={handlePeriodChange} />
+        <p role="status" className="flex items-center gap-2">
+          <RefreshCw aria-hidden="true" className="h-5 w-5 animate-spin text-primary" />
+          Memuat laporan…
+        </p>
       </div>
     );
   }
@@ -419,10 +440,7 @@ export default function Page() {
     return (
       <div className="flex flex-col items-center justify-center h-screen bg-background gap-4">
         <p role="alert" className="text-destructive font-medium">{error}</p>
-        <Label htmlFor="retry-report-date">Tanggal (WIB)</Label>
-        <Input id="retry-report-date" className="w-auto" type="date" value={date} onChange={(event) => {
-          if (event.target.value && event.target.value !== date) { setError(""); setDate(event.target.value); }
-        }} />
+        <ReportPeriodPicker key={date} period={date} onChange={handlePeriodChange} />
         <Button
           onClick={handleRetry}
           variant="outline"
@@ -555,24 +573,11 @@ export default function Page() {
 
           {/* Interactive Filter Row */}
           <div className="flex flex-col lg:flex-row gap-3 items-stretch lg:items-center bg-card border border-border p-4 rounded-xl shadow-sm">
-            <div className="flex flex-col sm:flex-row gap-3 flex-1">
-              {/* Start Date */}
-              <div className="flex-1 space-y-1">
-                <Label htmlFor="report-date" className="text-xs font-bold text-muted-foreground">Tanggal (WIB)</Label>
-                <Input
-                  type="date"
-                  id="report-date"
-                  value={date}
-                  onChange={(e) => { if (e.target.value) setDate(e.target.value); }}
-                  className="bg-background border-input h-10 text-xs rounded-lg shadow-sm"
-                />
-              </div>
-
-            </div>
+            <ReportPeriodPicker key={date} period={date} onChange={handlePeriodChange} />
 
             {/* Dropdown 1: Transaction Type */}
             <div className="w-full lg:w-48 space-y-1">
-              <Label className="text-xs font-bold text-muted-foreground">Jenis Transaksi</Label>
+              <Label className="text-xs font-bold text-muted-foreground">Jenis Pesanan</Label>
               <Select
                 value={filterType}
                 onValueChange={(val: "ALL" | "SERVICE" | "PART" | "OTHER") => setFilterType(val)}
@@ -591,7 +596,7 @@ export default function Page() {
 
             {/* Dropdown 2: Payment Method */}
             <div className="w-full lg:w-56 space-y-1">
-              <Label className="text-xs font-bold text-muted-foreground">Metode Pembayaran</Label>
+              <Label className="text-xs font-bold text-muted-foreground">Metode Pembayaran Pesanan</Label>
               <Select
                 value={filterPaymentMethod}
                 onValueChange={(val: "ALL" | "CASH" | "TRANSFER" | "QRIS" | "CARD") => setFilterPaymentMethod(val)}
@@ -616,7 +621,7 @@ export default function Page() {
                 className="h-10 px-4 rounded-lg flex items-center gap-2 border-input shadow-sm text-muted-foreground hover:text-foreground hover:bg-muted"
               >
                 <RefreshCw className="h-4 w-4" />
-                Hari Ini
+                {date.length === 4 ? "Tahun Ini" : date.length === 7 ? "Bulan Ini" : "Hari Ini"}
               </Button>
               <Button variant="outline" onClick={handleRetry}>Muat Ulang</Button>
             </div>
@@ -1099,7 +1104,7 @@ export default function Page() {
               icon={<Wallet className="h-5 w-5" />}
               iconBg="bg-blue-500/10 text-blue-600 dark:text-blue-400"
               title="4. Laporan Arus Kas (Cash Flow Statement)"
-              subtitle="Ringkasan arus kas, grafik pergerakan harian, dan mutasi saldo"
+              subtitle="Ringkasan arus kas, grafik per periode, dan mutasi kas"
             />
             {/* Cash Flow Summary Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1142,8 +1147,8 @@ export default function Page() {
               {/* Left: Line Chart */}
               <Card className="lg:col-span-7 border border-border bg-card shadow-sm rounded-xl overflow-hidden">
                 <CardHeader className="p-5 border-b border-border/60">
-                  <CardTitle className="text-base font-bold text-foreground">Grafik Arus Kas Harian</CardTitle>
-                  <CardDescription className="text-xs mt-0.5">Perbandingan grafik pendapatan dan pengeluaran harian</CardDescription>
+                  <CardTitle className="text-base font-bold text-foreground">Grafik Arus Kas</CardTitle>
+                  <CardDescription className="text-xs mt-0.5">Pendapatan dan pengeluaran · {periodLabel}</CardDescription>
                 </CardHeader>
                 <CardContent className="p-6">
                   <div className="h-[300px] w-full">
@@ -1156,6 +1161,9 @@ export default function Page() {
                         />
                         <XAxis
                           dataKey="date"
+                          tickFormatter={(value: string) =>
+                            date.length === 4 ? REPORT_MONTHS[Number(value) - 1].slice(0, 3) : value
+                          }
                           stroke="#9ca3af"
                           fontSize={11}
                           tickLine={false}
@@ -1166,7 +1174,18 @@ export default function Page() {
                           tickLine={false}
                           tickFormatter={(value) => (value >= 1000000 ? `${value / 1000000}jt` : value >= 1000 ? `${value / 1000}rb` : value)}
                         />
-                        <Tooltip formatter={(value) => [formatIDR(Number(value)), ""]} contentStyle={{ borderRadius: "8px", border: "1px solid #e5e7eb", fontSize: "12px" }} />
+                        <Tooltip
+                          formatter={(value) => formatIDR(Number(value))}
+                          labelFormatter={(value) => {
+                            if (date.length === 4) {
+                              return `${REPORT_MONTHS[Number(value) - 1]} ${date}`;
+                            }
+                            return date.length === 7
+                              ? formatIndonesianDate(`${date}-${value}`)
+                              : periodLabel;
+                          }}
+                          contentStyle={{ borderRadius: "8px", border: "1px solid #e5e7eb", fontSize: "12px" }}
+                        />
                         <Legend
                           verticalAlign="top"
                           height={36}
@@ -1180,14 +1199,14 @@ export default function Page() {
                           stroke="#111827"
                           strokeWidth={2.5}
                           activeDot={{ r: 6 }}
-                          dot={false}
+                          dot={date.length === 10}
                         />
                         <Line
                           type="monotone"
                           dataKey="Pengeluaran"
                           stroke="#9ca3af"
                           strokeWidth={2}
-                          dot={false}
+                          dot={date.length === 10}
                         />
                       </LineChart>
                     </ResponsiveContainer>
@@ -1372,10 +1391,113 @@ function SectionHeader({ icon, iconBg, title, subtitle, badge }: SectionHeaderPr
   );
 }
 
+interface ReportPeriodPickerProps {
+  period: string;
+  onChange: (value: string) => void;
+}
+
+function ReportPeriodPicker({ period, onChange }: ReportPeriodPickerProps) {
+  const [year, setYear] = useState(period.slice(0, 4));
+  const [month, setMonth] = useState(period.slice(5, 7));
+  const mode = period.length === 4 ? "year" : period.length === 7 ? "month" : "day";
+  const draftPeriod = mode === "month" ? `${year}-${month}` : year;
+
+  return (
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="space-y-1">
+        <Label htmlFor="report-mode">Periode (WIB)</Label>
+        <Select
+          value={mode}
+          onValueChange={(value) => {
+            const length = value === "year" ? 4 : value === "month" ? 7 : 10;
+            const anchor = (period + "-01-01").slice(0, 10);
+            onChange(anchor.slice(0, length));
+          }}
+        >
+          <SelectTrigger id="report-mode"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="day">Harian</SelectItem>
+            <SelectItem value="month">Bulanan</SelectItem>
+            <SelectItem value="year">Tahunan</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {mode !== "day" ? (
+        <form
+          className="flex flex-wrap items-end gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onChange(draftPeriod);
+          }}
+        >
+          {mode === "month" && (
+            <div className="space-y-1">
+              <Label htmlFor="report-month">Bulan</Label>
+              <Select value={month} onValueChange={setMonth}>
+                <SelectTrigger id="report-month"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {REPORT_MONTHS.map((name, index) => {
+                    const value = String(index + 1).padStart(2, "0");
+                    return <SelectItem key={value} value={value}>{name}</SelectItem>;
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="space-y-1">
+            <Label htmlFor="report-year">Tahun</Label>
+            <Input
+              id="report-year"
+              inputMode="numeric"
+              maxLength={4}
+              value={year}
+              onChange={(event) => setYear(event.target.value)}
+              className="w-24"
+            />
+          </div>
+          <Button type="submit" variant="outline" disabled={!reportPeriod(draftPeriod)}>
+            Terapkan
+          </Button>
+        </form>
+      ) : (
+        <div className="space-y-1">
+          <Label htmlFor="report-date">Tanggal</Label>
+          <Input
+            id="report-date"
+            type="date"
+            value={period}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const REPORT_MONTHS = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+const REPORT_DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  timeZone: "Asia/Jakarta",
+  dateStyle: "long",
+});
+
+function formatReportPeriod(period: string): string {
+  if (period.length === 4) {
+    return `Tahun ${period}`;
+  }
+  if (period.length === 7) {
+    return `${REPORT_MONTHS[Number(period.slice(5)) - 1]} ${period.slice(0, 4)}`;
+  }
+  return formatIndonesianDate(period);
+}
+
 // Helper function for Indonesian date formatting
 function formatIndonesianDate(value?: string | Date | null): string {
   if (!value) return "-";
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "-";
-  return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", dateStyle: "long" }).format(date);
+  return REPORT_DATE_FORMATTER.format(date);
 }

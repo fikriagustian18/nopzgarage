@@ -112,22 +112,32 @@ Owner dapat melihat riwayat pengeluaran operasional, seperti pembelian stok, bia
 
 Setiap expense yang dicatat diproses secara atomik dalam transaksi database: memvalidasi keaktifan rekening dan kecukupan saldo, memotong saldo akun Kas/Bank terkait (`Account.currentBalance`), serta mencatat mutasi pada tabel `Payment` berelasi dengan `bankAccountId`. Jika data pengeluaran dihapus, sistem secara otomatis mengembalikan (*restore*) saldo ke rekening/kas terkait sebelum menghapus record pembayaran. Tabel pengeluaran menampilkan histori lengkap dengan kolom sumber dana, filter, dan pencarian. Dashboard expense menampilkan total pengeluaran dan breakdown per kategori.
 
-### 9. Laporan Keuangan Harian (`/admin/reports`)
+### 9. Laporan Keuangan Harian, Bulanan, dan Tahunan (`/admin/reports`)
 
-Hanya **Owner** yang dapat membuka [Laporan Keuangan](app/admin/reports/page.tsx). Pilih satu **Tanggal (WIB)** untuk melihat rekap sejak pukul 00.00 hingga sebelum pukul 00.00 hari berikutnya. Halaman dibuka pada tanggal hari ini. Gunakan **Hari Ini** untuk kembali ke tanggal sekarang dan mengatur ulang filter, atau **Muat Ulang** untuk memperbarui data tanggal terpilih.
+Hanya **Owner** yang dapat membuka [Laporan Keuangan](app/admin/reports/page.tsx). Halaman dibuka pada laporan hari ini. Gunakan **Periode (WIB)** untuk memilih cakupan laporan:
+
+| Periode | Cara memilih | Grafik arus kas |
+| --- | --- | --- |
+| Harian | Pilih tanggal. | Satu titik untuk tanggal terpilih. |
+| Bulanan | Pilih bulan, isi tahun, lalu klik **Terapkan**. | Satu titik per hari dalam bulan tersebut. |
+| Tahunan | Isi tahun, lalu klik **Terapkan**. | 12 titik, dari Januari sampai Desember. |
+
+Setiap periode dimulai pukul 00.00 WIB pada hari pertama dan berakhir tepat sebelum pukul 00.00 WIB periode berikutnya. Hari atau bulan tanpa transaksi ditampilkan sebagai Rp0 pada grafik. Gunakan **Hari Ini**, **Bulan Ini**, atau **Tahun Ini** untuk kembali ke periode berjalan dan mengatur ulang filter pesanan. **Muat Ulang** memperbarui data periode aktif.
 
 | Bagian | Dasar perhitungan |
 | --- | --- |
-| Laba rugi | Pendapatan dikurangi pengeluaran yang tercatat pada hari tersebut. |
+| Laba rugi | Pendapatan dikurangi pengeluaran yang tercatat dalam periode aktif. |
 | Pendapatan | Pembayaran pesanan, termasuk cicilan, dan pemasukan lain. Grafik memisahkan jasa, suku cadang, dan pendapatan lain. |
 | Pengeluaran | Biaya operasional, gaji, dan harga pokok penjualan (HPP). HPP dihitung satu kali. |
 | Arus kas | Penerimaan pelanggan, penerimaan lain, pengeluaran, dan perubahan kas bersih. Saldo awal, saldo akhir, dan saldo per mutasi ditandai **Tidak tersedia** karena saldo historis belum dihitung. |
 
-**Pesanan Masuk** mengikuti tanggal pembuatan pesanan, sedangkan pendapatan mengikuti tanggal pembayaran. Contohnya, pesanan yang dibuat Senin dan dicicil Rp500.000 pada Selasa muncul di daftar pesanan Senin. Rp500.000 masuk ke pendapatan Selasa. Grafik dashboard dapat berbeda karena mengelompokkan pesanan lunas berdasarkan tanggal pembuatan, bukan tanggal pembayaran. Pilihan 7 dan 30 hari di dashboard tidak berubah.
+**Pesanan Masuk** mengikuti tanggal pembuatan pesanan, sedangkan pendapatan mengikuti tanggal pembayaran. Misalnya, pesanan Rp300.000 dibuat pada Desember 2025, dicicil Rp100.000 bulan itu, lalu dilunasi Rp200.000 pada Januari 2026. Pesanan hanya muncul di daftar Desember. Pendapatan Desember 2025 bertambah Rp100.000 dan pendapatan Januari 2026 bertambah Rp200.000. Pembagian yang sama berlaku pada laporan tahunan masing-masing.
 
-Filter jenis dan metode bayar hanya berlaku untuk daftar pesanan dan bagian pesanan di ekspor, bukan total keuangan harian. Metode bayar diambil dari pembayaran pada tanggal terpilih. Pesanan yang dibayar sebagian secara tunai dan sebagian lewat QRIS pada hari yang sama cocok dengan kedua filter.
+Grafik pendapatan di dashboard dapat berbeda karena mengelompokkan pesanan lunas berdasarkan tanggal pembuatan. Pilihan 7 dan 30 hari di dashboard terpisah dari periode laporan keuangan.
 
-**Unduh Laporan Keuangan** mengekspor ringkasan laba rugi, penerimaan kas, pesanan masuk, dan pengeluaran. **Unduh Arus Kas** mengekspor ringkasan arus kas dan rincian mutasi. Keduanya tersedia dalam PDF dan Excel dengan kop bengkel dan tanggal terpilih. Jika pemuatan gagal, pilih **Coba Lagi** sebelum mengunduh.
+Filter **Jenis Pesanan** dan **Metode Pembayaran Pesanan** hanya memengaruhi daftar dan jumlah pesanan di layar serta ekspor, bukan total keuangan atau grafik arus kas. Metode bayar diambil dari pembayaran dalam periode aktif. Pesanan yang dibayar sebagian secara tunai dan sebagian lewat QRIS dalam periode yang sama cocok dengan kedua metode.
+
+**Unduh Laporan Keuangan** mengekspor ringkasan laba rugi, penerimaan kas, pesanan masuk, dan pengeluaran. Bagian pesanan mencantumkan filter yang diterapkan. **Unduh Arus Kas** mengekspor ringkasan arus kas dan rincian mutasi. Keduanya tersedia dalam PDF dan Excel dengan kop bengkel, periode aktif, dan tanggal tiap transaksi. Jika pemuatan gagal, pilih **Coba Lagi** sebelum mengunduh.
 
 ### 10. Settings & Konfigurasi (`/admin/settings`)
 

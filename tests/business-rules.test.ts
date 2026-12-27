@@ -6,7 +6,7 @@ import {
   calculatePeriodFinancialActivity,
   isCogsPayment,
 } from "../lib/finance/reportCalculations.ts";
-import { reportDate, reportDay } from "../lib/finance/reportDay.ts";
+import { buildCashFlowSeries, reportDate, reportDay, reportPeriod } from "../lib/finance/reportDay.ts";
 import { formatOrderNo } from "../lib/utils.ts";
 import { expenseSchema } from "../lib/validations/expense.ts";
 import {
@@ -15,6 +15,34 @@ import {
   calculateBalanceOnExpenseAction,
 } from "../lib/bank/rules.ts";
 
+test("monthly and yearly report periods share the daily WIB boundary", () => {
+  assert.deepEqual(reportPeriod("2024-02-29"), reportDay("2024-02-29"));
+  assert.equal(reportDay("2026"), null);
+  assert.equal(reportPeriod("2026")?.gte.toISOString(), "2025-12-31T17:00:00.000Z");
+  assert.equal(reportPeriod("2026")?.lt.toISOString(), "2026-12-31T17:00:00.000Z");
+  assert.equal(reportPeriod("2024-02")?.lt.toISOString(), "2024-02-29T17:00:00.000Z");
+  for (const invalid of ["0000", "2026-00", "2026-13", "2026-2", "2025-02-29", 2026, null]) {
+    assert.equal(reportPeriod(invalid), null);
+  }
+});
+
+test("cash flow buckets reconcile across the WIB year boundary and include empty dates", () => {
+  const movements = [
+    { date: "2025-12-31T16:59:59.999Z", inflow: 100000, outflow: 0 },
+    { date: "2025-12-31T17:00:00.000Z", inflow: 200000, outflow: 0 },
+    { date: "2026-01-20T00:00:00.000Z", inflow: 0, outflow: 50000 },
+  ];
+  const yearly = buildCashFlowSeries("2026", movements);
+  const january = buildCashFlowSeries("2026-01", movements);
+  assert.equal(yearly.length, 12);
+  assert.equal(january.length, 31);
+  assert.deepEqual(yearly[0], { date: "01", Pendapatan: 200000, Pengeluaran: 50000 });
+  assert.equal(yearly[0].Pendapatan, january.reduce((sum, point) => sum + point.Pendapatan, 0));
+  assert.equal(yearly[0].Pengeluaran, january.reduce((sum, point) => sum + point.Pengeluaran, 0));
+  assert.equal(buildCashFlowSeries("2025", movements)[11].Pendapatan, 100000);
+  assert.equal(buildCashFlowSeries("2024-02", []).length, 29);
+  assert.equal(buildCashFlowSeries("2025-02", []).length, 28);
+});
 test("commission is calculated as a percentage of service subtotal", () => {
   assert.equal(calculateCommission(200_000, 25), 50_000);
   assert.equal(calculateCommission(99_999, 10), 10_000);
