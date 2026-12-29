@@ -6,13 +6,13 @@ Isi variabel server berikut, lalu mulai ulang aplikasi. Jangan masukkan token ke
 
 - `WHATSAPP_API_KEY`: token perangkat WhatsApp yang terhubung ke [Fonnte](https://docs.fonnte.com/api-send-message/).
 - `WHATSAPP_API_URL`: kosongkan atau gunakan `https://api.fonnte.com/send`.
-- `WHATSAPP_GARAGE_PHONE`: nomor WhatsApp bengkel (format 628...), opsional untuk tautan persetujuan.
+- `WHATSAPP_GARAGE_PHONE`: nomor bengkel (format 628...), opsional untuk balasan WhatsApp pada estimasi jasa tanpa ACC digital.
+- `ORDER_APPROVAL_ORIGIN`: alamat publik aplikasi tanpa path, misalnya `https://bengkel.example`. Jika kosong, estimasi ACC tetap tersimpan tetapi tautan tidak dikirim.
 
 Konfirmasi booking dan penyelesaian servis memicu pesan otomatis. Gunakan **Kirim Estimasi**
 untuk menyimpan rincian sebelum pengerjaan, tanpa memotong stok atau mencatat komisi.
-Admin memeriksa balasan SETUJU di WhatsApp sebelum memilih **Simpan & Kerjakan**.
-Jika langsung dikerjakan, rincian biaya tetap dikirim. Rincian yang sama tidak dikirim
-ulang otomatis setelah diterima gateway.
+Untuk sparepart, balasan SETUJU di WhatsApp tidak menggantikan [keputusan melalui tautan ACC](#persetujuan-estimasi-pelanggan).
+Order jasa murni tanpa riwayat ACC tetap dapat langsung diproses.
 
 Periksa log WHATSAPP: `accepted` berarti diterima gateway, bukan bukti diterima pelanggan.
 Jika `disabled` atau `failed`, gunakan tautan manual di notifikasi admin. Jika `unknown`
@@ -70,7 +70,7 @@ Owner dan Admin dapat membuka **Pelayanan** dari menu desktop atau seluler. Alam
 
 Modul Manajemen Order adalah inti dari operasional bengkel yang menangani seluruh siklus hidup servis kendaraan. Halaman ini menampilkan daftar semua order dalam format tabel yang dapat difilter berdasarkan status (Pending, Estimated, Confirmed, Queue, In Progress, Ready, Completed, Cancelled) dan dapat dicari berdasarkan nama pelanggan, nomor plat, atau keluhan.
 
-Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Sistem kemudian memproses order melalui dialog estimasi tempat Admin dapat menambahkan item jasa dan sparepart, memilih mekanik yang bertugas, dan menghitung total biaya secara otomatis. Sparepart yang dipilih akan otomatis mengurangi stok inventori.
+Proses pembuatan order baru dimulai dengan pengisian form yang mencakup data pelanggan (nama, nomor telepon), data kendaraan (jenis motor, nomor plat), jenis servis (Light Service atau Modification), dan deskripsi keluhan. Di dialog estimasi, admin menambahkan jasa dan sparepart serta memilih mekanik. Stok hanya berkurang untuk sparepart yang disetujui ketika pengerjaan berhasil dimulai.
 
 Setiap order memiliki tracking pembayaran terintegrasi yang mendukung pembayaran parsial, memungkinkan pelanggan membayar secara bertahap. Status pembayaran (Unpaid, Partial, Paid) ditampilkan dengan badge visual yang jelas. Sistem juga mencatat fee mekanik secara otomatis berdasarkan commission rate yang telah dikonfigurasi untuk setiap karyawan.
 
@@ -1051,6 +1051,18 @@ Mengikuti standar Next.js App Router dengan pemisahan komponen UI (`components/`
 - **JSON**: Indentasi 2 spasi, double quotes `""`, camelCase keys, tanpa trailing comma, format tanggal ISO 8601 UTC.
 
 ---
+
+## Persetujuan estimasi pelanggan
+
+**Status: belum tervalidasi untuk produksi.** Sebelum menjalankan versi ini, uji [migrasi ACC](prisma/migrations/20261228000000_add_order_approval/migration.sql) pada salinan PostgreSQL dengan skema awal yang sesuai. Lihat [konfigurasi WhatsApp](#notifikasi-whatsapp-pelanggan).
+
+1. Tandai jasa yang bisa dikerjakan tanpa sparepart, lalu pilih **Kirim Estimasi**. Jasa pemasangan yang tidak ditandai mandiri dikelompokkan dengan seluruh sparepart.
+2. Pelanggan membuka tautan yang berlaku 24 jam, lalu menyetujui pilihan, menolak seluruh estimasi, atau meminta revisi. Batas waktu berlaku untuk menjawab, bukan untuk membatalkan keputusan yang sudah tersimpan.
+3. Periksa versi, pilihan pelanggan, dan total pada dialog konfirmasi sebelum **Simpan & Kerjakan**. Untuk order yang wajib ACC, pembayaran tersedia setelah pekerjaan dimulai.
+
+**Keterbatasan yang diketahui:** perubahan di daftar edit tidak menggantikan item yang sudah disetujui. Kirim perubahan sebagai estimasi baru dan tunggu keputusan baru. Jika daftar dan ringkasan ACC berbeda, muat ulang halaman dan cocokkan kembali sebelum memproses. Catatan dan waktu keputusan versi aktif belum tampil di dialog; konfirmasikan alasan revisi dengan pelanggan bila diperlukan.
+
+**Kirim ulang tautan** mengganti tautan lama sebelum hasil pengiriman diketahui. Jika pengiriman gagal, pelanggan tidak bisa memakai tautan lama. Periksa riwayat gateway jika hasilnya belum pasti; setelah kegagalan dipastikan, perbaiki konfigurasi atau nomor tujuan sebelum mengirim kembali.
 
 ## 📄 Lisensi
 

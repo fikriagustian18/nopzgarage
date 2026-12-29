@@ -9,6 +9,7 @@ import type { Prisma } from '@prisma/client';
 import { priceOrder, readServices, VEHICLES } from '@/lib/catalog';
 import { bookingDate, estimateItems } from "@/lib/customerNotice";
 import { notifyCustomer } from "@/lib/notifyCustomer";
+import { approvalHash, approvalLines, lockApprovalOrder, newApprovalToken } from "@/lib/orderApproval";
 import { revalidatePath } from "next/cache";
 import { format, startOfDay, endOfDay } from "date-fns";
 
@@ -29,6 +30,7 @@ export interface OrderItem {
   price: number;
   type: 'service' | 'part' | 'internal_fee';
   serviceId?: string;
+  standaloneService?: boolean;
   sparePartId?: string;
   employeeId?: string; // Optional for internal_fee
 }
@@ -51,6 +53,7 @@ export interface UpdateEstimateInput {
 
 export interface ProcessOrderInput {
   orderId: string;
+  approvalVersion?: number;
   items: OrderItem[];
   mechanicId: string;
   fees?: {
@@ -83,17 +86,21 @@ async function resolveItems(tx: Prisma.TransactionClient, input: unknown) {
     where: { key: 'services' },
     select: { content: true },
   });
-  return priceOrder(
+  const priced = priceOrder(
     result.data,
     parts.map((part) => ({ ...part, sellPrice: Number(part.sellPrice) })),
     readServices(config?.content),
   );
+  return priced.map((item, index) => ({
+    ...item,
+    ...(item.type === "service" && result.data[index].standaloneService ? { standaloneService: true } : {}),
+  }));
 }
 
 /** Save a quote without consuming inventory or recording commission. */
 export async function sendEstimate(input: unknown) {
   const session = await auth();
-  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
+  if (!session?.user?.id || !canWrite(session.user.role, ["OWNER", "ADMIN"])) {
     return { success: false, error: "Akses ditolak." };
   }
   const parsed = z.object({ orderId: z.string().min(1), items: estimateItems }).safeParse(input);
@@ -101,20 +108,87 @@ export async function sendEstimate(input: unknown) {
     return { success: false, error: "Periksa nama, jumlah, dan harga item estimasi." };
   }
   const { orderId } = parsed.data;
+  const issuedBy = session.user.id;
   try {
-    const order = await prisma.$transaction(async (tx) => {
+    const token = newApprovalToken();
+    const { order, version } = await prisma.$transaction(async (tx) => {
+      await lockApprovalOrder(tx, orderId);
+      const current = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       const items = await resolveItems(tx, parsed.data.items);
       const totalPrice = items.reduce((sum, item) => sum + item.qty * item.price, 0);
-      return tx.order.update({
+      const previous = estimateItems.safeParse(current.items);
+      const requiresApproval = current.activeApprovalVersion !== null || items.some(item => item.type === "part") ||
+        (previous.success && previous.data.some(item => item.type === "part"));
+      const version = requiresApproval ? (current.activeApprovalVersion ?? 0) + 1 : null;
+      if (version !== null && Number(current.totalPaid) > 0) {
+        throw new Error("Order dengan pembayaran perlu ditinjau sebelum menerbitkan ACC.");
+      }
+      const order = await tx.order.update({
         where: { id: orderId, status: { in: ['PENDING', 'CONFIRMED', 'QUEUE', 'ESTIMATED'] } },
-        data: { status: 'ESTIMATED', items, totalPrice },
+        data: { status: 'ESTIMATED', items, totalPrice: version === null ? totalPrice : 0, activeApprovalVersion: version },
       });
+      if (version !== null) {
+        await tx.orderApproval.create({ data: {
+          orderId, version, items: approvalLines(items), quotedTotal: totalPrice,
+          issuedBy, tokenHash: approvalHash(token),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        } });
+      }
+      return { order, version };
     });
-    const notice = await notifyCustomer(order);
+    const notice = await notifyCustomer(order, version === null ? undefined : { token, version });
+    revalidatePath("/admin", "layout");
     return { success: true, notice };
   } catch {
     return { success: false, error: "Estimasi gagal disimpan. Periksa status order dan pilih ulang item sesuai harga katalog." };
   }
+}
+
+export async function getOrderApprovalSummary(orderId: string) {
+  const session = await auth();
+  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) return null;
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { activeApprovalVersion: true, status: true } });
+  const version = order?.activeApprovalVersion;
+  if (version == null) return null;
+  const approval = await prisma.orderApproval.findUnique({
+    where: { orderId_version: { orderId, version } },
+    select: { status: true, selectedIds: true, items: true, expiresAt: true },
+  });
+  if (!approval) return null;
+  const history = await prisma.orderApproval.findMany({
+    where: { orderId, version: { lt: version } },
+    orderBy: { version: "desc" },
+    select: { version: true, status: true, decidedAt: true, customerNote: true },
+    take: 20,
+  });
+  const invalidated = order?.status === "PENDING";
+  return { version, status: invalidated ? "REVISION_REQUESTED" :
+    approval.status === "PENDING" && approval.expiresAt <= new Date() ? "EXPIRED" : approval.status,
+    items: approvalLines(approval.items).map(item => ({ ...item, selected: !invalidated && approval.selectedIds.includes(item.lineId) })),
+    history };
+}
+
+export async function resendOrderApproval(orderId: string, version: number) {
+  const session = await auth();
+  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
+    return { info: "Akses ditolak." };
+  }
+  if (!process.env.ORDER_APPROVAL_ORIGIN?.trim()) return { info: "Alamat tautan ACC belum dikonfigurasi." };
+  const token = newApprovalToken();
+  const result = await prisma.$transaction(async tx => {
+    await lockApprovalOrder(tx, orderId);
+    const order = await tx.order.findUnique({ where: { id: orderId } });
+    if (!order || order.status !== "ESTIMATED" || order.activeApprovalVersion !== version) return null;
+    const approval = await tx.orderApproval.findUnique({ where: { orderId_version: { orderId, version } } });
+    if (!approval || approval.status !== "PENDING") return null;
+    const updated = await tx.orderApproval.update({ where: { id: approval.id }, data: {
+      tokenHash: approvalHash(token), deliveryAttempt: { increment: 1 },
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    } });
+    return { order, attempt: updated.deliveryAttempt };
+  });
+  if (!result) return { info: "Estimasi sudah berubah atau sudah dijawab." };
+  return notifyCustomer(result.order, { token, version, attempt: result.attempt });
 }
 
 // ==================== Process Order (Estimation & Assignment) ====================
@@ -147,11 +221,10 @@ export async function processOrder(data: ProcessOrderInput): Promise<
     }
 
     const processedOrder = await prisma.$transaction(async (tx) => {
-      const customerItems = await resolveItems(tx, items);
-      const totalPrice = customerItems.reduce((sum, item) => sum + item.qty * item.price, 0);
+      await lockApprovalOrder(tx, orderId);
       const existingOrder = await tx.order.findUnique({
         where: { id: orderId },
-        select: { status: true },
+        select: { status: true, activeApprovalVersion: true, items: true },
       });
       if (!existingOrder) {
         throw new Error('Order tidak ditemukan.');
@@ -159,6 +232,29 @@ export async function processOrder(data: ProcessOrderInput): Promise<
       if (!['PENDING', 'CONFIRMED', 'QUEUE', 'ESTIMATED'].includes(existingOrder.status)) {
         throw new Error('Order yang sudah diproses tidak dapat diproses ulang.');
       }
+      const version = existingOrder.activeApprovalVersion;
+      let customerItems;
+      if (version !== null) {
+        const approval = await tx.orderApproval.findUnique({ where: { orderId_version: { orderId, version } } });
+        if (existingOrder.status !== "ESTIMATED" || data.approvalVersion !== version || !approval || approval.processedAt ||
+            !["APPROVED", "PARTIALLY_APPROVED"].includes(approval.status)) {
+          throw new Error("Muat ulang order dan pastikan estimasi terbaru sudah disetujui.");
+        }
+        const selected = approvalLines(approval.items).filter(item => approval.selectedIds.includes(item.lineId));
+        customerItems = await resolveItems(tx, selected);
+        if (customerItems.some((item, index) => item.price !== selected[index].price)) {
+          throw new Error("Harga berubah. Kirim estimasi baru.");
+        }
+        await tx.orderApproval.update({ where: { id: approval.id }, data: { processedAt: new Date() } });
+      } else {
+        customerItems = await resolveItems(tx, items);
+        const previous = estimateItems.safeParse(existingOrder.items);
+        if (customerItems.some(item => item.type === "part") ||
+            (previous.success && previous.data.some(item => item.type === "part"))) {
+          throw new Error("Kirim estimasi sparepart dan tunggu ACC pelanggan.");
+        }
+      }
+      const totalPrice = customerItems.reduce((sum, item) => sum + item.qty * item.price, 0);
 
       const claimedOrder = await tx.order.updateMany({
         where: {
@@ -329,7 +425,7 @@ export async function finishOrder(orderId: string) {
       return { success: false, error: 'Access denied: Only Owner and Admin can mark order finished.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId, status: { not: 'CANCELLED' } },
+      where: { id: orderId, status: 'IN_PROGRESS' },
       data: {
         status: 'READY', // Ready for pickup/payment
       },
@@ -500,7 +596,7 @@ export async function confirmOrder(orderId: string) {
       return { success: false, error: 'Access denied: Only Owner and Admin can confirm order.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId, status: { not: 'CANCELLED' } },
+      where: { id: orderId, activeApprovalVersion: null, status: { in: ['PENDING', 'QUEUE', 'CONFIRMED'] } },
       data: { status: 'CONFIRMED' },
       include: { mechanic: true, payments: true }
     });
@@ -555,6 +651,9 @@ export async function updateOrderStatus(
     }))) {
       return { success: false, error: 'Mekanik atau akun tidak aktif atau tidak valid.' };
     }
+    if (newStatus === 'IN_PROGRESS') {
+      return { success: false, error: "Gunakan aksi Proses Order untuk memulai pekerjaan." };
+    }
     if (newStatus === 'COMPLETED') {
       const currentOrder = await prisma.order.findUnique({
         where: { id: orderId },
@@ -565,7 +664,11 @@ export async function updateOrderStatus(
       }
     }
     const order = await prisma.order.update({
-      where: { id: orderId, status: { not: 'CANCELLED' } },
+      where: newStatus === 'COMPLETED'
+        ? { id: orderId, status: 'READY', paymentStatus: 'PAID' }
+        : newStatus === 'READY'
+          ? { id: orderId, status: 'IN_PROGRESS' }
+          : { id: orderId, activeApprovalVersion: null, status: { in: ['PENDING', 'QUEUE', 'CONFIRMED'] } },
       data: {
         status: newStatus,
         ...(mechanicId && { mechanicId }),
@@ -817,20 +920,35 @@ export async function updateOrder(orderId: string, data: Partial<CreateOrderInpu
     if (data.vehicle !== undefined && !VEHICLES.includes(data.vehicle)) {
       return { success: false, error: 'Pilih motor dari daftar kendaraan.' };
     }
-    const order = await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        ...(data.custName && { custName: data.custName }),
-        ...(data.custPhone && { custPhone: data.custPhone }),
-        ...(data.vehicle && { vehicle: data.vehicle }),
-        ...(data.plateNumber !== undefined && { plateNumber: data.plateNumber }),
-        ...(data.complaint && { complaint: data.complaint }),
-        ...(data.serviceType && { serviceType: data.serviceType }),
-      },
-      include: {
-        mechanic: true,
-        payments: true,
-      },
+    const order = await prisma.$transaction(async tx => {
+      await lockApprovalOrder(tx, orderId);
+      const current = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      const version = current.activeApprovalVersion;
+      if (version !== null) {
+        if (!["PENDING", "ESTIMATED"].includes(current.status)) {
+          throw new Error("Order dengan ACC yang sudah dikerjakan tidak dapat direvisi.");
+        }
+        await tx.orderApproval.update({
+          where: { orderId_version: { orderId, version } },
+          data: { tokenHash: approvalHash(newApprovalToken()), expiresAt: new Date() },
+        });
+      }
+      return tx.order.update({
+        where: { id: orderId },
+        data: {
+          ...(version !== null && { status: "PENDING" as const }),
+          ...(data.custName && { custName: data.custName }),
+          ...(data.custPhone && { custPhone: data.custPhone }),
+          ...(data.vehicle && { vehicle: data.vehicle }),
+          ...(data.plateNumber !== undefined && { plateNumber: data.plateNumber }),
+          ...(data.complaint && { complaint: data.complaint }),
+          ...(data.serviceType && { serviceType: data.serviceType }),
+        },
+        include: {
+          mechanic: true,
+          payments: true,
+        },
+      });
     });
 
     revalidatePath('/admin/orders');
@@ -864,7 +982,7 @@ export async function cancelOrder(orderId: string) {
       return { success: false, error: 'Access denied: Only Owner and Admin can cancel bookings.' };
     }
     const order = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: { in: ['PENDING', 'CONFIRMED', 'QUEUE', 'ESTIMATED'] } },
       data: { status: 'CANCELLED' },
       include: {
         mechanic: true,

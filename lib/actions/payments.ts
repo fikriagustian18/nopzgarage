@@ -1,6 +1,8 @@
 "use server";
 
 import { canWrite } from "@/lib/roles";
+import { lockApprovalOrder } from "@/lib/orderApproval";
+import { estimateItems } from "@/lib/customerNotice";
 
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
@@ -125,6 +127,7 @@ export async function createPayment(data: CreatePaymentInput) {
     }
 
     const result = await prisma.$transaction(async (tx: TransactionClient) => {
+      await lockApprovalOrder(tx, data.orderId!);
       const payment = await tx.payment.create({
         data: {
           amount: paymentAmount,
@@ -180,6 +183,12 @@ async function handleOrderPayment(
 
   if (!order) {
     throw new Error("Order not found");
+  }
+  const estimate = estimateItems.safeParse(order.items);
+  const needsApproval = order.activeApprovalVersion !== null ||
+    (estimate.success && estimate.data.some(item => item.type === "part"));
+  if (needsApproval && !["IN_PROGRESS", "READY", "COMPLETED"].includes(order.status)) {
+    throw new Error("Pembayaran tersedia setelah pengerjaan dimulai.");
   }
 
   const amount = Number(payment.amount);

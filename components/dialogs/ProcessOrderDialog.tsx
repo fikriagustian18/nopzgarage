@@ -26,7 +26,7 @@ import { toast } from "@/hooks/useToast";
 import { notifyOrderUpdated } from "@/hooks/useNotification";
 import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
 import { estimateItems } from "@/lib/customerNotice";
-import { type OrderItem, processOrder, sendEstimate } from "@/lib/actions/orders";
+import { type OrderItem, getOrderApprovalSummary, processOrder, resendOrderApproval, sendEstimate } from "@/lib/actions/orders";
 import { getMechanics } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
 import { calculateCommission } from "@/lib/payroll/calculations";
@@ -66,6 +66,18 @@ export function ProcessOrderDialog({
   onSuccess,
 }: ProcessOrderDialogProps) {
   const [loading, setLoading] = useState(false);
+  const [approval, setApproval] = useState<Awaited<ReturnType<typeof getOrderApprovalSummary>>>(null);
+  const [deliveryInfo, setDeliveryInfo] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    getOrderApprovalSummary(order.id).then(result => {
+      if (active) setApproval(result);
+    }).catch(() => {
+      if (active) setApproval(null);
+    });
+    return () => { active = false; };
+  }, [open, order.id]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [items, setItems] = useState<OrderItem[]>(() => {
     const saved = estimateItems.safeParse(order.items);
@@ -103,7 +115,12 @@ export function ProcessOrderDialog({
 
   // Calculations
   const totalPrice = items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
-  const totalFee = fees.reduce(
+  const workItems = approval ? approval.items.filter(item => item.selected) : items;
+  const workTotal = approval ? workItems.reduce((sum, item) => sum + item.qty * item.price, 0) : totalPrice;
+  const serviceSubtotal = workItems.filter(item => item.type === "service")
+    .reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
+  const workFees = approval && serviceSubtotal <= 0 ? [] : fees;
+  const totalFee = workFees.reduce(
     (sum, fee) => sum + calculateDefaultFee(employees.find((employee) => employee.id === fee.employeeId)),
     0
   );
@@ -133,9 +150,6 @@ export function ProcessOrderDialog({
     if (!emp || emp.salaryType !== "COMMISSION" || !emp.commissionRate) {
       return 0;
     }
-    const serviceSubtotal = items
-      .filter((i) => i.type === "service")
-      .reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
     try {
       return calculateCommission(serviceSubtotal, emp.commissionRate);
     } catch {
@@ -206,9 +220,12 @@ export function ProcessOrderDialog({
       return;
     }
 
-    // Validate Items
-    for (let i = 0; i < items.length; i++) {
-      const item = items[i];
+    if (!workItems.length) {
+      toast({ variant: "destructive", title: "Belum ada item yang disetujui untuk dikerjakan." });
+      return;
+    }
+    for (let i = 0; i < workItems.length; i++) {
+      const item = workItems[i];
       if (!item.name || item.price < 0) {
         toast({
           variant: "destructive",
@@ -236,7 +253,8 @@ export function ProcessOrderDialog({
       (fee) => fee.employeeId === selectedLeadId
     );
 
-    if (leadEmployee?.salaryType === "COMMISSION" && !commissionLeadHasAllocation) {
+    if (leadEmployee?.salaryType === "COMMISSION" && !commissionLeadHasAllocation &&
+        (!approval || serviceSubtotal > 0)) {
       toast({
         variant: "destructive",
         title: "Periksa Alokasi Fee",
@@ -246,7 +264,7 @@ export function ProcessOrderDialog({
     }
 
     if (
-      fees.some(
+      workFees.some(
         (fee) =>
           !fee.employeeId ||
           calculateDefaultFee(employees.find((employee) => employee.id === fee.employeeId)) <= 0
@@ -293,18 +311,19 @@ export function ProcessOrderDialog({
     setLoading(true);
 
     try {
-      const parsedItems = items.map(item => ({
+      const parsedItems = workItems.map(item => ({
         ...item,
         qty: Number(item.qty) || 0,
         price: Number(item.price) || 0,
       }));
-      const parsedFees = fees.map(f => ({
+      const parsedFees = workFees.map(f => ({
         ...f,
         amount: calculateDefaultFee(employees.find((employee) => employee.id === f.employeeId)),
       }));
 
       const result = await processOrder({
         orderId: order.id,
+        approvalVersion: approval?.version,
         items: parsedItems,
         mechanicId: selectedLeadId,
         fees: parsedFees,
@@ -353,6 +372,44 @@ export function ProcessOrderDialog({
               Input biaya customer dan alokasi komisi mekanik berdasarkan persentase subtotal jasa.
             </DialogDescription>
           </DialogHeader>
+          {items.map((item, index) => item.type === "service" && item.name ? (
+            <label key={index} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={item.standaloneService ?? false}
+                onChange={event => {
+                  const checked = event.target.checked;
+                  setItems(current => current.map((line, lineIndex) => lineIndex === index ? { ...line, standaloneService: checked } : line));
+                }} />
+              {item.name} dapat dikerjakan tanpa sparepart
+            </label>
+          ) : null)}
+          {approval && <section className="space-y-1 rounded border p-3 text-sm">
+            <p className="font-medium">ACC pelanggan · Estimasi v{approval.version}</p>
+            <p>{{ PENDING: "Menunggu keputusan", APPROVED: "Disetujui", PARTIALLY_APPROVED: "Disetujui sebagian", REJECTED: "Ditolak", REVISION_REQUESTED: "Minta revisi", EXPIRED: "Kedaluwarsa" }[approval.status]}</p>
+            {approval.items.map(item => <p key={item.lineId}>{item.name} × {item.qty}{item.selected ? " — Disetujui" : ""}</p>)}
+            {(approval.status === "PENDING" || approval.status === "EXPIRED") &&
+              <Button type="button" variant="outline" disabled={loading} onClick={async () => {
+                setLoading(true);
+                try {
+                  const result = await resendOrderApproval(order.id, approval.version);
+                  setDeliveryInfo(result.info);
+                  setApproval(await getOrderApprovalSummary(order.id));
+                } catch {
+                  setDeliveryInfo("Pengiriman belum dapat dipastikan. Periksa status sebelum mencoba lagi.");
+                } finally {
+                  setLoading(false);
+                }
+              }}>Kirim ulang tautan</Button>}
+            {deliveryInfo && <p role="status">{deliveryInfo}</p>}
+            {approval.history.length > 0 && <details>
+              <summary>Riwayat estimasi</summary>
+              {approval.history.map(entry => <p key={entry.version}>
+                Versi {entry.version} — {entry.status === "PENDING" ? "Digantikan sebelum dijawab" : {
+                  APPROVED: "Disetujui", PARTIALLY_APPROVED: "Disetujui sebagian", REJECTED: "Ditolak",
+                  REVISION_REQUESTED: "Minta revisi",
+                }[entry.status]}{entry.customerNote ? `: ${entry.customerNote}` : ""}
+              </p>)}
+            </details>}
+          </section>}
 
           <div className="grid md:grid-cols-2 gap-8 py-4">
             {/* LEFT COLUMN: Customer Items */}
@@ -587,7 +644,7 @@ export function ProcessOrderDialog({
             <div>
               <h4 className="font-bold text-sm mb-2">Detail Pekerjaan ({items.length} item)</h4>
               <div className="space-y-2">
-                {items.map((item, idx) => (
+                {workItems.map((item, idx) => (
                   <div
                     key={idx}
                     className="flex justify-between text-sm p-2 bg-muted/20 rounded"
@@ -602,14 +659,14 @@ export function ProcessOrderDialog({
             {/* Total */}
             <div className="flex justify-between items-center p-3 bg-primary/10 rounded-lg border-l-4 border-primary">
               <span className="font-bold">TOTAL ESTIMASI</span>
-              <span className="text-2xl font-black text-primary">Rp {totalPrice.toLocaleString("id-ID")}</span>
+              <span className="text-2xl font-black text-primary">Rp {workTotal.toLocaleString("id-ID")}</span>
             </div>
 
             {/* Fee Allocation */}
             <div>
-              <h4 className="font-bold text-sm mb-2">Alokasi Fee ({fees.length} orang)</h4>
+              <h4 className="font-bold text-sm mb-2">Alokasi Fee ({workFees.length} orang)</h4>
               <div className="space-y-1">
-                {fees.map((fee, idx) => {
+                {workFees.map((fee, idx) => {
                   const emp = employees.find(e => e.id === fee.employeeId);
                   return (
                     <div

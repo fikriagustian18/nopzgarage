@@ -7,9 +7,14 @@ import { prisma } from "./prisma";
 import { formatOrderNo } from "./utils";
 
 /** Called after commit. The unique log key claims a delivery across concurrent requests. */
-export async function notifyCustomer(order: Order) {
+export async function notifyCustomer(order: Order, approval?: { token: string; version: number; attempt?: number }) {
   try {
-    const notice = buildNotice(
+    const origin = process.env.ORDER_APPROVAL_ORIGIN?.trim();
+    if (approval && !origin) return { info: "Estimasi tersimpan; alamat tautan ACC belum dikonfigurasi." };
+    const notice = approval && origin ? {
+      event: `approval:${approval.version}:${approval.attempt ?? 1}`,
+      message: `NOPZ Garage • ${formatOrderNo(order.id)}\nTinjau dan jawab estimasi servis: ${new URL(`/approval/${approval.token}`, origin)}`,
+    } : buildNotice(
       { ...order, totalPrice: Number(order.totalPrice), totalPaid: Number(order.totalPaid) },
       formatOrderNo(order.id),
       process.env.WHATSAPP_GARAGE_PHONE

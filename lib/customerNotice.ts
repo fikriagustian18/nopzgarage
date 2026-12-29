@@ -9,6 +9,7 @@ export const estimateItems = z
       price: z.number().finite().nonnegative(),
       type: z.enum(["part", "service"]),
       serviceId: z.string().trim().min(1).optional(),
+      standaloneService: z.boolean().optional(),
       sparePartId: z
         .string()
         .nullish()

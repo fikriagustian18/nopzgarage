@@ -8,15 +8,22 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Added
 
+* Pelanggan dapat [memberi persetujuan (ACC) atas estimasi sparepart](README.md#persetujuan-estimasi-pelanggan) melalui tautan WhatsApp yang berlaku 24 jam. Pelanggan dapat menyetujui semua atau sebagian kelompok item, menolak estimasi, atau meminta revisi dengan catatan.
 * Owner dapat memilih laporan keuangan **Bulanan** dan **Tahunan** di `/admin/reports`. Grafik arus kas menampilkan rincian per hari untuk satu bulan atau per bulan untuk satu tahun kalender, termasuk interval tanpa transaksi.
 * Pilihan periode **7 hari terakhir** dan **30 hari terakhir** pada Grafik Pendapatan dashboard admin, termasuk hari ini dan nilai Rp0 untuk hari tanpa pendapatan. Tampilan awal tetap 7 hari dan dropdown menggunakan komponen Select bersama.
 
 ### Changed
 
+* Order dengan sparepart memerlukan ACC digital sebelum pengerjaan. Balasan SETUJU di WhatsApp tidak menggantikan ACC. Stok hanya berkurang untuk sparepart yang disetujui saat pengerjaan dimulai. Order jasa murni tanpa riwayat ACC tetap dapat langsung diproses.
 * Owner tetap dapat melihat Pelayanan, tetapi tidak lagi dapat mengubah data internal, termasuk profil dan kata sandi sendiri. Izin Admin dan Employee tidak bertambah. [Hak akses internal](README.md#hak-akses-internal) merinci tindakan yang belum memiliki operator.
 * Laporan keuangan dan ekspor PDF/Excel mengikuti periode aktif dalam WIB. Tampilan awal tetap **Harian** untuk hari ini. Ekspor laporan keuangan mencantumkan filter pada bagian pesanan. Periode grafik dashboard dan payroll tidak berubah.
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
+### Known Issues
+
+* **ACC-01 dan ACC-02 (tinggi):** Saat pengerjaan dimulai, sistem memakai pilihan yang disetujui dan mengabaikan perubahan draf setelah ACC. Dialog admin juga belum menampilkan catatan pelanggan dan waktu keputusan versi aktif.
+* **ACC-03 dan ACC-04 (sedang):** Saat dialog dibuka kembali, daftar item bisa berbeda dari ringkasan ACC terbaru. Pengiriman ulang menonaktifkan tautan lama meskipun pengiriman tautan baru gagal.
+
 ### Security
 
 * Server menolak perubahan internal oleh Owner. Unggah dibatasi untuk Admin, pencatatan log dilakukan di server, dan pembacaan jabatan kosong tidak lagi menulis data bawaan.
