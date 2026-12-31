@@ -33,12 +33,77 @@ function loadModule(file, mocks = {}, cache = new Map()) {
       return loadModule(id.slice(2) + ".ts", mocks, cache);
     }
     if (id.startsWith(".")) {
-      return loadModule(path.resolve(path.dirname(filename), id + ".ts"), mocks, cache);
+      const relative = id.endsWith(".ts") ? id : id + ".ts";
+      return loadModule(path.resolve(path.dirname(filename), relative), mocks, cache);
     }
     return localRequire(id);
   }, loaded, loaded.exports);
   return loaded.exports;
 }
+
+test("processOrder rejects changed or legacy drafts before writes and only processes selected lines", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const oil = { name: "Oli", type: "part", price: 100, qty: 1, sparePartId: "oil" };
+  const belt = { ...oil, name: "Belt", sparePartId: "belt" };
+  const items = [oil, belt];
+  const order = { status: "ESTIMATED", activeApprovalVersion: 1 };
+  const approval = { id: "acc", status: "APPROVED", selectedIds: ["0", "1"], items };
+  const effects = [];
+  const record = (name) => () => {
+    effects.push(name);
+    return { count: 1 };
+  };
+  const tx = {
+    $queryRaw: () => [],
+    order: {
+      findUnique: () => order,
+      updateMany: record("claim"),
+      update: ({ data }) => {
+        effects.push("order");
+        return data;
+      },
+    },
+    orderApproval: { findUnique: () => approval, update: record("processed") },
+    sparePart: {
+      findMany: () => [{ id: "oil", name: "Oli", sellPrice: 100 }],
+      findUnique: () => ({ id: "oil", buyPrice: 50 }),
+      updateMany: record("stock"),
+    },
+    payment: { create: record("hpp") },
+    employee: { findFirst: () => ({ id: "m" }) },
+    systemConfig: { findUnique: () => null },
+  };
+  const { processOrder } = loadModule("lib/actions/orders.ts", {
+    "@/lib/queueServer": {},
+    "@/lib/authCheck": {},
+    "@/lib/actions/settings": {},
+    "@/lib/auth": { auth: () => ({ user: { role: "ADMIN" } }) },
+    "@/lib/prisma": { prisma: { $transaction: (run) => run(tx) } },
+    "@/lib/activityLog": { createLog: record("log") },
+    "@/lib/notifyCustomer": { notifyCustomer: record("notice") },
+    "@/lib/utils": { serializeData: (value) => value },
+  });
+  const request = { orderId: "test", mechanicId: "m", approvalVersion: 1, itemSource: "editor", items };
+  const reject = async (changes, reason) => {
+    const result = await processOrder({ ...request, ...changes });
+    assert.equal(result.success, false);
+    assert.match(result.error, reason);
+    assert.deepEqual(effects, []);
+  };
+  await reject({ itemSource: undefined }, /Muat ulang halaman/);
+  await reject({ approvalVersion: 0 }, /Muat ulang order/);
+  await reject({ items: [{ ...oil, qty: 2 }, belt] }, /Kirim estimasi baru/);
+  await reject({ items: [{ ...oil, qty: "1" }, belt] }, /Periksa nama/);
+  approval.status = "PARTIALLY_APPROVED";
+  approval.selectedIds = ["0"];
+  await reject({ items: [oil] }, /Kirim estimasi baru/);
+  await reject({ items: [oil, { ...belt, qty: 2 }] }, /Kirim estimasi baru/);
+  const result = await processOrder(request);
+  assert.equal(result.success, true, result.error);
+  assert.equal(result.order.totalPrice, 100);
+  assert.deepEqual(result.order.items.map((line) => line.sparePartId), ["oil"]);
+  assert.deepEqual(effects, ["processed", "claim", "stock", "hpp", "order", "log", "notice"]);
+});
 
 test("report actions enforce OWNER and use the same half-open WIB period", async () => {
   let session = null;
@@ -177,6 +242,7 @@ test("direct calls with the legacy Owner role stop before database queries or wr
     auth: { deleteUser: ["user"], updateCurrentProfile: [{ name: "Test", email: "owner@example.test", phone: "081234567899" }] },
     bank: { updateBankBalance: ["bank", 50, "add"], toggleBankAccount: ["bank", true] },
     orders: {
+      processOrder: [{}],
       confirmOrder: ["order"],
       finishOrder: ["order"],
       cancelOrder: ["order"],

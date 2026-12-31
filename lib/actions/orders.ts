@@ -1,6 +1,7 @@
 "use server";
 
 import { canWrite } from "@/lib/roles";
+import { approvalDraftError } from "@/lib/approvalDraft";
 
 import { MECHANIC_FILTER } from '@/lib/queue';
 import { lockQueue, readCapacity } from '@/lib/queueServer';
@@ -54,6 +55,8 @@ export interface UpdateEstimateInput {
 export interface ProcessOrderInput {
   orderId: string;
   approvalVersion?: number;
+  /** Older clients submitted only the approved subset, not the editor contents. */
+  itemSource?: "editor";
   items: OrderItem[];
   mechanicId: string;
   fees?: {
@@ -146,15 +149,18 @@ export async function sendEstimate(input: unknown) {
 
 export async function getOrderApprovalSummary(orderId: string) {
   const session = await auth();
-  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) return null;
+  if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
+    throw new Error("Akses ditolak.");
+  }
   const order = await prisma.order.findUnique({ where: { id: orderId }, select: { activeApprovalVersion: true, status: true } });
-  const version = order?.activeApprovalVersion;
-  if (version == null) return null;
+  if (!order) throw new Error("Order tidak ditemukan.");
+  const version = order.activeApprovalVersion;
+  if (version === null) return null;
   const approval = await prisma.orderApproval.findUnique({
     where: { orderId_version: { orderId, version } },
     select: { status: true, selectedIds: true, items: true, expiresAt: true },
   });
-  if (!approval) return null;
+  if (!approval) throw new Error("Estimasi aktif tidak ditemukan.");
   const history = await prisma.orderApproval.findMany({
     where: { orderId, version: { lt: version } },
     orderBy: { version: "desc" },
@@ -240,7 +246,15 @@ export async function processOrder(data: ProcessOrderInput): Promise<
             !["APPROVED", "PARTIALLY_APPROVED"].includes(approval.status)) {
           throw new Error("Muat ulang order dan pastikan estimasi terbaru sudah disetujui.");
         }
-        const selected = approvalLines(approval.items).filter(item => approval.selectedIds.includes(item.lineId));
+        if (data.itemSource !== "editor") {
+          throw new Error("Muat ulang halaman sebelum memproses estimasi terbaru.");
+        }
+        const lines = approvalLines(approval.items);
+        const draftError = approvalDraftError(items, lines);
+        if (draftError) {
+          throw new Error(draftError);
+        }
+        const selected = lines.filter((item) => approval.selectedIds.includes(item.lineId));
         customerItems = await resolveItems(tx, selected);
         if (customerItems.some((item, index) => item.price !== selected[index].price)) {
           throw new Error("Harga berubah. Kirim estimasi baru.");

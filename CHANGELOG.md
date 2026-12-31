@@ -19,9 +19,10 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 * Laporan keuangan dan ekspor PDF/Excel mengikuti periode aktif dalam WIB. Tampilan awal tetap **Harian** untuk hari ini. Ekspor laporan keuangan mencantumkan filter pada bagian pesanan. Periode grafik dashboard dan payroll tidak berubah.
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
+
 ### Known Issues
 
-* **ACC-01 dan ACC-02 (tinggi):** Saat pengerjaan dimulai, sistem memakai pilihan yang disetujui dan mengabaikan perubahan draf setelah ACC. Dialog admin juga belum menampilkan catatan pelanggan dan waktu keputusan versi aktif.
+* **ACC-02 (tinggi):** Dialog admin belum menampilkan catatan pelanggan dan waktu keputusan versi aktif.
 * **ACC-03 dan ACC-04 (sedang):** Saat dialog dibuka kembali, daftar item bisa berbeda dari ringkasan ACC terbaru. Pengiriman ulang menonaktifkan tautan lama meskipun pengiriman tautan baru gagal.
 
 ### Security
@@ -31,6 +32,7 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- **ACC-01:** Dialog dan server kini menolak proses jika [draf berubah setelah ACC](README.md#revisi-item-setelah-acc). Admin harus mengirim estimasi baru dan menunggu ACC baru untuk mengerjakan revisi. Pada ACC sebagian, sistem membandingkan seluruh draf tetapi hanya memproses item yang disetujui.
 - Tab **Stok Masuk** dan **Stok Keluar** tidak lagi ditampilkan kepada Owner di detail sparepart. Owner tetap dapat membaca stok dan Admin tetap dapat menyesuaikannya. Perbaikan ini tidak mengubah izin server.
 - Log pesanan dan pembayaran mencatat identitas dan peran pelaku dari sesi, bukan label Admin tetap.
 - Rekap menghitung cicilan pada tanggal pembayaran dan memisahkan pesanan masuk dari penerimaan kas. Pemasukan lain, gaji, dan HPP mengikuti klasifikasi transaksi. Saldo historis yang belum dihitung ditandai **Tidak tersedia**.

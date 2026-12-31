@@ -26,6 +26,7 @@ import { toast } from "@/hooks/useToast";
 import { notifyOrderUpdated } from "@/hooks/useNotification";
 import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
 import { estimateItems } from "@/lib/customerNotice";
+import { approvalDraftError } from "@/lib/approvalDraft";
 import { type OrderItem, getOrderApprovalSummary, processOrder, resendOrderApproval, sendEstimate } from "@/lib/actions/orders";
 import { getMechanics } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
@@ -67,17 +68,26 @@ export function ProcessOrderDialog({
 }: ProcessOrderDialogProps) {
   const [loading, setLoading] = useState(false);
   const [approval, setApproval] = useState<Awaited<ReturnType<typeof getOrderApprovalSummary>>>(null);
+  const [summaryState, setSummaryState] = useState<"loading" | "ready" | "error">("loading");
+  const [refresh, setRefresh] = useState(0);
+  function refreshApproval() {
+    setSummaryState("loading");
+    setRefresh((previous) => previous + 1);
+  }
   const [deliveryInfo, setDeliveryInfo] = useState("");
   useEffect(() => {
     if (!open) return;
     let active = true;
     getOrderApprovalSummary(order.id).then(result => {
-      if (active) setApproval(result);
+      if (active) {
+        setApproval(result);
+        setSummaryState("ready");
+      }
     }).catch(() => {
-      if (active) setApproval(null);
+      if (active) setSummaryState("error");
     });
     return () => { active = false; };
-  }, [open, order.id]);
+  }, [open, order.id, refresh]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [items, setItems] = useState<OrderItem[]>(() => {
     const saved = estimateItems.safeParse(order.items);
@@ -116,6 +126,15 @@ export function ProcessOrderDialog({
   // Calculations
   const totalPrice = items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
   const workItems = approval ? approval.items.filter(item => item.selected) : items;
+  const draft = items.map((item) => ({
+    ...item,
+    qty: Number(item.qty),
+    price: Number(item.price),
+  }));
+  const draftError = approval ? approvalDraftError(draft, approval.items) : null;
+  const canProcess = summaryState === "ready" && !draftError && (!approval || (
+    ["APPROVED", "PARTIALLY_APPROVED"].includes(approval.status) && workItems.length > 0
+  ));
   const workTotal = approval ? workItems.reduce((sum, item) => sum + item.qty * item.price, 0) : totalPrice;
   const serviceSubtotal = workItems.filter(item => item.type === "service")
     .reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.price) || 0), 0);
@@ -211,6 +230,7 @@ export function ProcessOrderDialog({
 
   // Validate and show confirmation
   function handleValidateAndConfirm() {
+    if (loading || !canProcess) return;
     if (!selectedLeadId) {
       toast({
         variant: "destructive",
@@ -286,10 +306,11 @@ export function ProcessOrderDialog({
     try {
       const result = await sendEstimate({
         orderId: order.id,
-        items: items.map((item) => ({ ...item, qty: Number(item.qty), price: Number(item.price) })),
+        items: draft,
       });
       if (!result.success) {
         toast({ variant: "destructive", title: "Estimasi gagal", description: result.error });
+        refreshApproval();
         return;
       }
       toast({
@@ -301,6 +322,7 @@ export function ProcessOrderDialog({
       onSuccess?.();
     } catch {
       toast({ variant: "destructive", title: "Periksa status estimasi dan koneksi." });
+      refreshApproval();
     } finally {
       setLoading(false);
     }
@@ -308,14 +330,10 @@ export function ProcessOrderDialog({
 
   // Actual submit after confirmation
   async function handleConfirmedSubmit() {
+    if (loading || !canProcess) return;
     setLoading(true);
 
     try {
-      const parsedItems = workItems.map(item => ({
-        ...item,
-        qty: Number(item.qty) || 0,
-        price: Number(item.price) || 0,
-      }));
       const parsedFees = workFees.map(f => ({
         ...f,
         amount: calculateDefaultFee(employees.find((employee) => employee.id === f.employeeId)),
@@ -324,7 +342,8 @@ export function ProcessOrderDialog({
       const result = await processOrder({
         orderId: order.id,
         approvalVersion: approval?.version,
-        items: parsedItems,
+        itemSource: "editor",
+        items: draft,
         mechanicId: selectedLeadId,
         fees: parsedFees,
       });
@@ -348,6 +367,7 @@ export function ProcessOrderDialog({
           title: "Gagal",
           description: result.error || "Gagal memproses order",
         });
+        refreshApproval();
       }
     } catch (error) {
       toast({ variant: "destructive", title: "Error sistem" });
@@ -382,20 +402,20 @@ export function ProcessOrderDialog({
               {item.name} dapat dikerjakan tanpa sparepart
             </label>
           ) : null)}
-          {approval && <section className="space-y-1 rounded border p-3 text-sm">
+          {summaryState === "ready" && approval && <section className="space-y-1 rounded border p-3 text-sm">
             <p className="font-medium">ACC pelanggan · Estimasi v{approval.version}</p>
             <p>{{ PENDING: "Menunggu keputusan", APPROVED: "Disetujui", PARTIALLY_APPROVED: "Disetujui sebagian", REJECTED: "Ditolak", REVISION_REQUESTED: "Minta revisi", EXPIRED: "Kedaluwarsa" }[approval.status]}</p>
             {approval.items.map(item => <p key={item.lineId}>{item.name} × {item.qty}{item.selected ? " — Disetujui" : ""}</p>)}
-            {(approval.status === "PENDING" || approval.status === "EXPIRED") &&
+            {!draftError && (approval.status === "PENDING" || approval.status === "EXPIRED") &&
               <Button type="button" variant="outline" disabled={loading} onClick={async () => {
                 setLoading(true);
                 try {
                   const result = await resendOrderApproval(order.id, approval.version);
                   setDeliveryInfo(result.info);
-                  setApproval(await getOrderApprovalSummary(order.id));
                 } catch {
                   setDeliveryInfo("Pengiriman belum dapat dipastikan. Periksa status sebelum mencoba lagi.");
                 } finally {
+                  refreshApproval();
                   setLoading(false);
                 }
               }}>Kirim ulang tautan</Button>}
@@ -415,7 +435,9 @@ export function ProcessOrderDialog({
             {/* LEFT COLUMN: Customer Items */}
             <div className="space-y-4">
               <div className="bg-muted/40 p-3 rounded-lg text-sm mb-4 border border-border">
-                <div className="font-semibold text-foreground border-b border-border pb-2 mb-2">Tagihan Customer (Invoice)</div>
+                <div className="font-semibold text-foreground border-b border-border pb-2 mb-2">
+                  {approval ? "Draft estimasi lengkap" : "Tagihan Customer (Invoice)"}
+                </div>
                 <div>Customer: <b className="text-foreground">{order.custName}</b></div>
                 <div>Unit: <b className="text-foreground">{order.vehicle}</b></div>
               </div>
@@ -459,8 +481,15 @@ export function ProcessOrderDialog({
               </div>
 
               <div className="bg-primary/10 p-3 rounded text-right mt-4">
-                <span className="text-xs text-muted-foreground">Total Tagihan Ke Customer</span>
+                <span className="text-xs text-muted-foreground">
+                  {approval ? "Total draft estimasi" : "Total Tagihan Ke Customer"}
+                </span>
                 <div className="text-xl font-bold text-primary">Rp {totalPrice.toLocaleString("id-ID")}</div>
+                {approval && canProcess && (
+                  <p className="text-sm font-medium">
+                    Disetujui: {workItems.length} item · Rp {workTotal.toLocaleString("id-ID")}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -595,6 +624,19 @@ export function ProcessOrderDialog({
             </div>
           </div>
 
+          {summaryState === "loading" && <p role="status">Memuat status ACC…</p>}
+          {summaryState === "error" && (
+            <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
+              Status ACC tidak dapat dimuat.
+              <Button type="button" variant="outline" onClick={refreshApproval}>Coba lagi</Button>
+            </div>
+          )}
+          {summaryState === "ready" && draftError && (
+            <p role="alert" className="text-sm font-medium text-destructive">{draftError}</p>
+          )}
+          {summaryState === "ready" && approval && !draftError && !canProcess && (
+            <p role="status" className="text-sm">Belum ada ACC yang dapat diproses.</p>
+          )}
           <DialogFooter>
             <Button
               variant="outline"
@@ -602,12 +644,12 @@ export function ProcessOrderDialog({
             >
               Batal
             </Button>
-            <Button variant="outline" onClick={handleSendEstimate} disabled={loading}>
+            <Button variant="outline" onClick={handleSendEstimate} disabled={loading || summaryState !== "ready"}>
               Kirim Estimasi
             </Button>
             <Button
               onClick={handleValidateAndConfirm}
-              disabled={loading}
+              disabled={loading || !canProcess}
               className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -619,7 +661,7 @@ export function ProcessOrderDialog({
 
       {/* Confirmation Dialog */}
       <Dialog
-        open={showConfirmation}
+        open={showConfirmation && canProcess}
         onOpenChange={setShowConfirmation}
       >
         <DialogContent className="max-w-2xl">
@@ -642,7 +684,7 @@ export function ProcessOrderDialog({
 
             {/* Items List */}
             <div>
-              <h4 className="font-bold text-sm mb-2">Detail Pekerjaan ({items.length} item)</h4>
+              <h4 className="font-bold text-sm mb-2">Detail Pekerjaan ({workItems.length} item)</h4>
               <div className="space-y-2">
                 {workItems.map((item, idx) => (
                   <div
@@ -711,7 +753,7 @@ export function ProcessOrderDialog({
                 setShowConfirmation(false);
                 handleConfirmedSubmit();
               }} 
-              disabled={loading}
+              disabled={loading || !canProcess}
               className="gap-2 bg-green-600 hover:bg-green-700"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}

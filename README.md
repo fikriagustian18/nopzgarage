@@ -1058,9 +1058,18 @@ Mengikuti standar Next.js App Router dengan pemisahan komponen UI (`components/`
 
 1. Tandai jasa yang bisa dikerjakan tanpa sparepart, lalu pilih **Kirim Estimasi**. Jasa pemasangan yang tidak ditandai mandiri dikelompokkan dengan seluruh sparepart.
 2. Pelanggan membuka tautan yang berlaku 24 jam, lalu menyetujui pilihan, menolak seluruh estimasi, atau meminta revisi. Batas waktu berlaku untuk menjawab, bukan untuk membatalkan keputusan yang sudah tersimpan.
-3. Periksa versi, pilihan pelanggan, dan total pada dialog konfirmasi sebelum **Simpan & Kerjakan**. Untuk order yang wajib ACC, pembayaran tersedia setelah pekerjaan dimulai.
+3. Di **Pelayanan** atau **Kanban**, periksa versi estimasi dan pilihan pelanggan. Jika pelanggan hanya menyetujui sebagian item, daftar edit tetap memuat seluruh estimasi. Hanya item yang disetujui yang masuk ke total pekerjaan dan dasar perhitungan komisi.
+4. Pilih **Simpan & Kerjakan**, periksa item dan total di dialog konfirmasi, lalu pilih **Pelanggan Setuju, Kerjakan**. Untuk order yang wajib ACC, pembayaran tersedia setelah pekerjaan dimulai.
 
-**Keterbatasan yang diketahui:** perubahan di daftar edit tidak menggantikan item yang sudah disetujui. Kirim perubahan sebagai estimasi baru dan tunggu keputusan baru. Jika daftar dan ringkasan ACC berbeda, muat ulang halaman dan cocokkan kembali sebelum memproses. Catatan dan waktu keputusan versi aktif belum tampil di dialog; konfirmasikan alasan revisi dengan pelanggan bila diperlukan.
+### Revisi item setelah ACC
+
+Jika draf berbeda dari estimasi aktif, **Simpan & Kerjakan** dinonaktifkan dan server menolak proses. Aturan ini berlaku meskipun total tetap sama atau yang diubah hanya item yang tidak dipilih pelanggan.
+
+- **Untuk melanjutkan revisi**, pilih **Kirim Estimasi** dan tunggu ACC pelanggan untuk versi baru. **Kirim ulang tautan** hanya mengirim tautan untuk versi yang sudah tersimpan, bukan revisi draf.
+- **Untuk membatalkan perubahan lokal**, kembalikan seluruh daftar seperti semula. ACC yang masih aktif dapat digunakan kembali selama versi baru belum diterbitkan.
+- **Jika status ACC gagal dimuat**, pilih **Coba lagi**. Jika versi sudah berubah atau daftar berbeda padahal Anda tidak mengeditnya, muat ulang halaman dan periksa estimasi terbaru sebelum melanjutkan.
+
+**Keterbatasan yang diketahui:** catatan dan waktu keputusan versi aktif belum tampil di dialog. Konfirmasikan alasan revisi dengan pelanggan bila diperlukan.
 
 **Kirim ulang tautan** mengganti tautan lama sebelum hasil pengiriman diketahui. Jika pengiriman gagal, pelanggan tidak bisa memakai tautan lama. Periksa riwayat gateway jika hasilnya belum pasti; setelah kegagalan dipastikan, perbaiki konfigurasi atau nomor tujuan sebelum mengirim kembali.
 
