@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canApproveSelection } from "../lib/approvalSelection.ts";
-import { approvalDraftError, REVISION_REQUIRED } from "../lib/approvalDraft.ts";
+import { approvalDraftError, initialEstimateDraft, REVISION_REQUIRED } from "../lib/approvalDraft.ts";
 
 const lines = [
   { lineId: "oil", type: "part" },
@@ -17,6 +17,25 @@ const snapshot = [
   { ...oil, lineId: "0", selected: true },
   { ...service, lineId: "1", selected: false },
 ];
+
+test("opening a stale order uses the complete active quote without selection metadata", () => {
+  const stale = [{ ...oil, qty: 3 }];
+  const approval = { invalidated: false, items: snapshot };
+  const draft = initialEstimateDraft(stale, approval);
+  assert.deepEqual(draft, [oil, service]);
+  assert.equal(approvalDraftError(draft, snapshot), null);
+  assert.equal(snapshot[1].selected, false);
+  assert.deepEqual(initialEstimateDraft(draft, approval), draft);
+});
+
+test("only invalidated revisions and absent approvals fall back to order lines", () => {
+  const revision = { status: "REVISION_REQUESTED", invalidated: false, items: snapshot };
+  assert.deepEqual(initialEstimateDraft([oil], revision), [oil, service]);
+  assert.deepEqual(initialEstimateDraft([oil], { ...revision, invalidated: true }), [oil]);
+  assert.deepEqual(initialEstimateDraft([oil], null), [oil]);
+  assert.deepEqual(initialEstimateDraft([], null), [{ name: "", qty: 1, price: 0, type: "service" }]);
+  assert.throws(() => initialEstimateDraft([oil], { invalidated: false, items: [] }));
+});
 
 test("partial ACC compares the entire draft, independently of customer choices", () => {
   assert.equal(approvalDraftError([oil, service], snapshot), null);

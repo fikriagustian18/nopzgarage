@@ -22,7 +22,7 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Known Issues
 
-* **ACC-03 dan ACC-04 (sedang):** Saat dialog dibuka kembali, daftar item bisa berbeda dari ringkasan ACC terbaru. Pengiriman ulang menonaktifkan tautan lama meskipun pengiriman tautan baru gagal.
+* **ACC-04 (sedang):** Pengiriman ulang menonaktifkan tautan lama meskipun pengiriman tautan baru gagal.
 
 ### Security
 
@@ -31,6 +31,8 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- **ACC-03:** Respons sukses dari **Kirim Estimasi** atau **Simpan & Kerjakan** tetap memperbarui daftar order tanpa menutup dialog yang dibuka setelahnya, termasuk untuk order yang sama.
+- **ACC-03:** Saat dialog dibuka di Pelayanan atau Kanban, [draf estimasi](README.md#revisi-item-setelah-acc) dan ringkasan ACC aktif kini memakai versi yang sama, meskipun daftar order belum diperbarui. Penyegaran status dalam dialog tidak menimpa edit admin.
 - **ACC-02:** Admin dapat [membaca catatan dan waktu keputusan versi aktif](README.md#membaca-keputusan-pelanggan) di Pelayanan dan Kanban tanpa membuat estimasi baru. Waktu ditampilkan dalam WIB. Keputusan sebelum perubahan order diberi label khusus.
 - **ACC-01:** Dialog dan server kini menolak proses jika [draf berubah setelah ACC](README.md#revisi-item-setelah-acc). Admin harus mengirim estimasi baru dan menunggu ACC baru untuk mengerjakan revisi. Pada ACC sebagian, sistem membandingkan seluruh draf tetapi hanya memproses item yang disetujui.
 - Tab **Stok Masuk** dan **Stok Keluar** tidak lagi ditampilkan kepada Owner di detail sparepart. Owner tetap dapat membaca stok dan Admin tetap dapat menyesuaikannya. Perbaikan ini tidak mengubah izin server.

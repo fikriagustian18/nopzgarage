@@ -1,5 +1,17 @@
 import { estimateItems } from "./customerNotice.ts";
 
+/** Builds editable quote lines without customer selection metadata. */
+export function initialEstimateDraft(
+  orderItems: unknown,
+  approval: { invalidated: boolean; items: unknown } | null,
+) {
+  if (approval && !approval.invalidated) {
+    return estimateItems.parse(approval.items);
+  }
+  const saved = estimateItems.safeParse(orderItems);
+  return saved.success ? saved.data : [{ name: "", qty: 1, price: 0, type: "service" as const }];
+}
+
 export const REVISION_REQUIRED =
   "Item berubah dari estimasi yang disetujui. Kirim estimasi baru dan tunggu ACC pelanggan.";
 

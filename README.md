@@ -1069,11 +1069,14 @@ Jika pelanggan meminta revisi, baca alasannya sebelum mengirim estimasi baru. Se
 
 ### Revisi item setelah ACC
 
+Saat dialog dibuka, tunggu sampai status ACC selesai dimuat. Jika ada ACC aktif, draf awal memuat seluruh item dari versi yang ditampilkan, termasuk item yang tidak disetujui. Jika belum ada ACC atau keputusan sebelumnya tidak lagi berlaku karena order diubah, draf awal mengikuti data order di halaman.
+
 Jika draf berbeda dari estimasi aktif, **Simpan & Kerjakan** dinonaktifkan dan server menolak proses. Aturan ini berlaku meskipun total tetap sama atau yang diubah hanya item yang tidak dipilih pelanggan.
 
 - **Untuk melanjutkan revisi**, pilih **Kirim Estimasi** dan tunggu ACC pelanggan untuk versi baru. **Kirim ulang tautan** hanya mengirim tautan untuk versi yang sudah tersimpan, bukan revisi draf.
 - **Untuk membatalkan perubahan lokal**, kembalikan seluruh daftar seperti semula. ACC yang masih aktif dapat digunakan kembali selama versi baru belum diterbitkan.
-- **Jika status ACC gagal dimuat**, pilih **Coba lagi**. Jika versi sudah berubah atau daftar berbeda padahal Anda tidak mengeditnya, muat ulang halaman dan periksa estimasi terbaru sebelum melanjutkan.
+- **Jika status ACC gagal dimuat**, pilih **Coba lagi**. Saat pertama dibuka, editor baru tersedia setelah pemuatan berhasil. Jika Anda sudah mengedit draf, mencoba lagi dalam dialog yang sama tidak menimpa perubahan tersebut.
+- **Jika versi berubah saat Anda mengedit**, periksa perbedaannya sebelum mengirim revisi. Menutup lalu membuka kembali dialog akan memuat ulang draf dan membuang edit yang belum dikirim.
 
 **Kirim ulang tautan** mengganti tautan lama sebelum hasil pengiriman diketahui. Jika pengiriman gagal, pelanggan tidak bisa memakai tautan lama. Periksa riwayat gateway jika hasilnya belum pasti; setelah kegagalan dipastikan, perbaiki konfigurasi atau nomor tujuan sebelum mengirim kembali.
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { readServices, type CatalogService } from '@/lib/catalog';
-import { useState, useEffect } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Loader2, Calculator, UserPlus, Trash2, Wrench, Package } from "lucide-react";
 import {
   Dialog,
@@ -25,8 +25,7 @@ import { Badge } from "@/components/ui/Badge";
 import { toast } from "@/hooks/useToast";
 import { notifyOrderUpdated } from "@/hooks/useNotification";
 import { CustomerNoticeResult } from "@/components/shared/CustomerNoticeResult";
-import { estimateItems } from "@/lib/customerNotice";
-import { approvalDraftError } from "@/lib/approvalDraft";
+import { approvalDraftError, initialEstimateDraft } from "@/lib/approvalDraft";
 import { type OrderItem, getOrderApprovalSummary, processOrder, resendOrderApproval, sendEstimate } from "@/lib/actions/orders";
 import { getMechanics } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
@@ -68,6 +67,22 @@ export function ProcessOrderDialog({
   onSuccess,
 }: ProcessOrderDialogProps) {
   const [loading, setLoading] = useState(false);
+  // Both parents key each opening separately but share the same close callback.
+  const sessionActive = useRef(false);
+  useLayoutEffect(() => {
+    sessionActive.current = open;
+    return () => {
+      sessionActive.current = false;
+    };
+  }, [open]);
+
+  function finishOrderAction() {
+    if (sessionActive.current) {
+      onOpenChange(false);
+    }
+    onSuccess?.();
+  }
+
   const [approval, setApproval] = useState<Awaited<ReturnType<typeof getOrderApprovalSummary>>>(null);
   const [summaryState, setSummaryState] = useState<"loading" | "ready" | "error">("loading");
   const [refresh, setRefresh] = useState(0);
@@ -76,13 +91,23 @@ export function ProcessOrderDialog({
     setRefresh((previous) => previous + 1);
   }
   const [deliveryInfo, setDeliveryInfo] = useState("");
+  const [draftItems, setItems] = useState<OrderItem[] | null>(null);
+  const items = draftItems ?? [];
+  const applySummary = useEffectEvent((result: typeof approval) => {
+    // Only the first successful load seeds the editor. An empty draft is an edit.
+    if (draftItems === null) {
+      setItems(initialEstimateDraft(order.items, result));
+    }
+    setApproval(result);
+    setSummaryState("ready");
+  });
+
   useEffect(() => {
     if (!open) return;
     let active = true;
     getOrderApprovalSummary(order.id).then(result => {
       if (active) {
-        setApproval(result);
-        setSummaryState("ready");
+        applySummary(result);
       }
     }).catch(() => {
       if (active) setSummaryState("error");
@@ -90,10 +115,6 @@ export function ProcessOrderDialog({
     return () => { active = false; };
   }, [open, order.id, refresh]);
   const [employees, setEmployees] = useState<Employee[]>([]);
-  const [items, setItems] = useState<OrderItem[]>(() => {
-    const saved = estimateItems.safeParse(order.items);
-    return saved.success ? saved.data : [{ name: "", qty: 1, price: 0, type: "service" }];
-  });
   
   // Lead Mechanic for Kanban display
   const [selectedLeadId, setSelectedLeadId] = useState("");
@@ -159,6 +180,7 @@ export function ProcessOrderDialog({
 
   function handleUpdateItem(index: number, updates: Partial<OrderItem>) {
     setItems(prevItems => {
+      if (prevItems === null) return null;
       const newItems = [...prevItems];
       newItems[index] = { ...newItems[index], ...updates };
       return newItems;
@@ -319,8 +341,7 @@ export function ProcessOrderDialog({
         description: <CustomerNoticeResult notice={result.notice} />,
         duration: 20000,
       });
-      onOpenChange(false);
-      onSuccess?.();
+      finishOrderAction();
     } catch {
       toast({ variant: "destructive", title: "Periksa status estimasi dan koneksi." });
       refreshApproval();
@@ -358,10 +379,7 @@ export function ProcessOrderDialog({
         
         notifyOrderUpdated(order.custName, order.id, "IN_PROGRESS");
         
-        onOpenChange(false);
-        if (onSuccess) {
-          onSuccess();
-        }
+        finishOrderAction();
       } else {
         toast({
           variant: "destructive",
@@ -398,7 +416,7 @@ export function ProcessOrderDialog({
               <input type="checkbox" checked={item.standaloneService ?? false}
                 onChange={event => {
                   const checked = event.target.checked;
-                  setItems(current => current.map((line, lineIndex) => lineIndex === index ? { ...line, standaloneService: checked } : line));
+                  handleUpdateItem(index, { standaloneService: checked });
                 }} />
               {item.name} dapat dikerjakan tanpa sparepart
             </label>
@@ -433,7 +451,7 @@ export function ProcessOrderDialog({
             </details>}
           </section>}
 
-          <div className="grid md:grid-cols-2 gap-8 py-4">
+          {draftItems !== null && <div className="grid md:grid-cols-2 gap-8 py-4">
             {/* LEFT COLUMN: Customer Items */}
             <div className="space-y-4">
               <div className="bg-muted/40 p-3 rounded-lg text-sm mb-4 border border-border">
@@ -624,7 +642,7 @@ export function ProcessOrderDialog({
                 </div>
               </div>
             </div>
-          </div>
+          </div>}
 
           {summaryState === "loading" && <p role="status">Memuat status ACC…</p>}
           {summaryState === "error" && (
