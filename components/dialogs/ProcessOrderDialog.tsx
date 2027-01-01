@@ -32,6 +32,7 @@ import { getMechanics } from "@/lib/actions/employees";
 import { getSpareParts } from "@/lib/actions/inventory";
 import { calculateCommission } from "@/lib/payroll/calculations";
 import { getContent } from "@/lib/actions/content";
+import { ApprovalDecision } from "./ApprovalDecision";
 
 interface ProcessOrderDialogProps {
   open: boolean;
@@ -405,6 +406,7 @@ export function ProcessOrderDialog({
           {summaryState === "ready" && approval && <section className="space-y-1 rounded border p-3 text-sm">
             <p className="font-medium">ACC pelanggan · Estimasi v{approval.version}</p>
             <p>{{ PENDING: "Menunggu keputusan", APPROVED: "Disetujui", PARTIALLY_APPROVED: "Disetujui sebagian", REJECTED: "Ditolak", REVISION_REQUESTED: "Minta revisi", EXPIRED: "Kedaluwarsa" }[approval.status]}</p>
+            <ApprovalDecision approval={approval} />
             {approval.items.map(item => <p key={item.lineId}>{item.name} × {item.qty}{item.selected ? " — Disetujui" : ""}</p>)}
             {!draftError && (approval.status === "PENDING" || approval.status === "EXPIRED") &&
               <Button type="button" variant="outline" disabled={loading} onClick={async () => {

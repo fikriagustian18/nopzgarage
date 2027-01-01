@@ -158,7 +158,14 @@ export async function getOrderApprovalSummary(orderId: string) {
   if (version === null) return null;
   const approval = await prisma.orderApproval.findUnique({
     where: { orderId_version: { orderId, version } },
-    select: { status: true, selectedIds: true, items: true, expiresAt: true },
+    select: {
+      status: true,
+      selectedIds: true,
+      items: true,
+      expiresAt: true,
+      customerNote: true,
+      decidedAt: true,
+    },
   });
   if (!approval) throw new Error("Estimasi aktif tidak ditemukan.");
   const history = await prisma.orderApproval.findMany({
@@ -167,11 +174,23 @@ export async function getOrderApprovalSummary(orderId: string) {
     select: { version: true, status: true, decidedAt: true, customerNote: true },
     take: 20,
   });
-  const invalidated = order?.status === "PENDING";
-  return { version, status: invalidated ? "REVISION_REQUESTED" :
-    approval.status === "PENDING" && approval.expiresAt <= new Date() ? "EXPIRED" : approval.status,
-    items: approvalLines(approval.items).map(item => ({ ...item, selected: !invalidated && approval.selectedIds.includes(item.lineId) })),
-    history };
+  const invalidated = order.status === "PENDING";
+  return {
+    version,
+    invalidated,
+    customerNote: approval.customerNote,
+    decidedAt: approval.decidedAt,
+    status: invalidated
+      ? "REVISION_REQUESTED"
+      : approval.status === "PENDING" && approval.expiresAt <= new Date()
+        ? "EXPIRED"
+        : approval.status,
+    items: approvalLines(approval.items).map((item) => ({
+      ...item,
+      selected: !invalidated && approval.selectedIds.includes(item.lineId),
+    })),
+    history,
+  };
 }
 
 export async function resendOrderApproval(orderId: string, version: number) {

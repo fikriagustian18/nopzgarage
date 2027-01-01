@@ -41,6 +41,104 @@ function loadModule(file, mocks = {}, cache = new Map()) {
   return loaded.exports;
 }
 
+test("ACC details show only saved values, escaped text and Jakarta time", () => {
+  const { ApprovalDecision } = loadModule("components/dialogs/ApprovalDecision.tsx");
+  const render = (approval) => renderToStaticMarkup(createElement(ApprovalDecision, { approval }));
+  const decidedAt = new Date("2026-12-31T17:05:00Z");
+  assert.equal(render({ customerNote: "  ", decidedAt: null, invalidated: true }), "");
+  const timeOnly = render({ customerNote: null, decidedAt });
+  assert.match(timeOnly, /1 Januari 2027.*00[.:]05 WIB/);
+  assert.doesNotMatch(timeOnly, /Catatan pelanggan|sebelum perubahan/);
+  const noteOnly = render({ customerNote: "<b>Ban</b>\nBaru", decidedAt: null });
+  assert.match(noteOnly, /&lt;b&gt;Ban&lt;\/b&gt;\nBaru/);
+  assert.doesNotMatch(noteOnly, /Waktu keputusan/);
+  const changed = render({ customerNote: "x".repeat(500), decidedAt, invalidated: true });
+  assert.match(changed, /Keputusan pelanggan sebelum perubahan order/);
+  assert.match(changed, /x{500}/);
+  assert.match(changed, /Waktu keputusan/);
+});
+
+test("admin reads the active ACC decision separately from history", async () => {
+  let session = { user: { role: "ADMIN" } };
+  const order = { status: "ESTIMATED", activeApprovalVersion: 1 };
+  const first = {
+    version: 1,
+    status: "REVISION_REQUESTED",
+    customerNote: "Ganti merek ban",
+    decidedAt: new Date("2026-12-31T17:05:00Z"),
+    items: [{ name: "Ban", type: "part", price: 100, qty: 1, sparePartId: "ban" }],
+    selectedIds: [],
+    expiresAt: new Date(0),
+  };
+  const second = { ...first, version: 2, status: "PENDING", customerNote: null, decidedAt: null };
+  const rows = [first, second];
+  const project = (row, select) =>
+    Object.fromEntries(Object.entries(row).filter(([key]) => select[key]));
+  const prisma = {
+    order: { findUnique: () => order },
+    orderApproval: {
+      findUnique({ where, select }) {
+        assert.equal(where.orderId_version.orderId, "test");
+        const row = rows.find((entry) => entry.version === where.orderId_version.version);
+        return row ? project(row, select) : null;
+      },
+      findMany({ where, select }) {
+        return rows.filter((row) => row.version < where.version.lt).map((row) => project(row, select));
+      },
+    },
+  };
+  const { getOrderApprovalSummary } = loadModule("lib/actions/orders.ts", {
+    "@/lib/queueServer": {},
+    "@/lib/authCheck": {},
+    "@/lib/actions/settings": {},
+    "@/lib/auth": { auth: () => session },
+    "@/lib/prisma": { prisma },
+    "@/lib/activityLog": {},
+    "@/lib/notifyCustomer": {},
+    "@/lib/utils": {},
+  });
+  const read = () => getOrderApprovalSummary("test");
+  const revision = await read();
+  assert.equal(revision.customerNote, first.customerNote);
+  assert.equal(revision.decidedAt, first.decidedAt);
+  assert.equal(revision.invalidated, false);
+  assert.deepEqual(revision.history, []);
+
+  order.activeApprovalVersion = 2;
+  const expired = await read();
+  assert.equal(expired.status, "EXPIRED");
+  assert.equal(expired.customerNote, null);
+  assert.equal(expired.decidedAt, null);
+  assert.equal(expired.history[0].customerNote, first.customerNote);
+  second.expiresAt = new Date(Date.now() + 60000);
+  assert.equal((await read()).status, "PENDING");
+  order.status = "PENDING";
+  assert.equal((await read()).decidedAt, null);
+  order.status = "ESTIMATED";
+  second.decidedAt = new Date("2027-01-02T01:00:00Z");
+  for (const status of ["REJECTED", "PARTIALLY_APPROVED", "APPROVED"]) {
+    second.status = status;
+    second.customerNote = status === "REJECTED" ? "" : "Ban baru";
+    const active = await read();
+    assert.equal(active.status, status);
+    assert.equal(active.customerNote, second.customerNote);
+    assert.equal(active.decidedAt, second.decidedAt);
+  }
+  order.status = "PENDING";
+  const changed = await read();
+  assert.equal(changed.invalidated, true);
+  assert.equal(changed.status, "REVISION_REQUESTED");
+  assert.equal(changed.customerNote, second.customerNote);
+  order.activeApprovalVersion = 3;
+  await assert.rejects(read, /Estimasi aktif tidak ditemukan/);
+  order.activeApprovalVersion = null;
+  assert.equal(await read(), null);
+  session = { user: { role: "OWNER" } };
+  await assert.rejects(read, /Akses ditolak/);
+  session = null;
+  await assert.rejects(read, /Akses ditolak/);
+});
+
 test("processOrder rejects changed or legacy drafts before writes and only processes selected lines", async (t) => {
   t.mock.method(console, "error", () => {});
   const oil = { name: "Oli", type: "part", price: 100, qty: 1, sparePartId: "oil" };

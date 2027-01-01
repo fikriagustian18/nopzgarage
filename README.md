@@ -1061,6 +1061,12 @@ Mengikuti standar Next.js App Router dengan pemisahan komponen UI (`components/`
 3. Di **Pelayanan** atau **Kanban**, periksa versi estimasi dan pilihan pelanggan. Jika pelanggan hanya menyetujui sebagian item, daftar edit tetap memuat seluruh estimasi. Hanya item yang disetujui yang masuk ke total pekerjaan dan dasar perhitungan komisi.
 4. Pilih **Simpan & Kerjakan**, periksa item dan total di dialog konfirmasi, lalu pilih **Pelanggan Setuju, Kerjakan**. Untuk order yang wajib ACC, pembayaran tersedia setelah pekerjaan dimulai.
 
+### Membaca keputusan pelanggan
+
+Di **Pelayanan** atau **Kanban**, buka dialog **Estimasi & Alokasi Fee**. Jika dialog sudah terbuka saat pelanggan menjawab, tutup lalu buka kembali untuk memuat keputusan terbaru. Di bawah status **ACC pelanggan**, periksa **Catatan pelanggan** dan **Waktu keputusan** (WIB). Catatan bersifat opsional, jadi waktu tetap bisa tampil tanpa catatan.
+
+Jika pelanggan meminta revisi, baca alasannya sebelum mengirim estimasi baru. Setelah versi baru dibuat, catatan versi sebelumnya tersedia di **Riwayat estimasi**. Jika muncul label **Keputusan pelanggan sebelum perubahan order**, detail tersebut berasal dari sebelum admin mengubah order. Jangan menganggap catatan itu sebagai permintaan revisi baru.
+
 ### Revisi item setelah ACC
 
 Jika draf berbeda dari estimasi aktif, **Simpan & Kerjakan** dinonaktifkan dan server menolak proses. Aturan ini berlaku meskipun total tetap sama atau yang diubah hanya item yang tidak dipilih pelanggan.
@@ -1068,8 +1074,6 @@ Jika draf berbeda dari estimasi aktif, **Simpan & Kerjakan** dinonaktifkan dan s
 - **Untuk melanjutkan revisi**, pilih **Kirim Estimasi** dan tunggu ACC pelanggan untuk versi baru. **Kirim ulang tautan** hanya mengirim tautan untuk versi yang sudah tersimpan, bukan revisi draf.
 - **Untuk membatalkan perubahan lokal**, kembalikan seluruh daftar seperti semula. ACC yang masih aktif dapat digunakan kembali selama versi baru belum diterbitkan.
 - **Jika status ACC gagal dimuat**, pilih **Coba lagi**. Jika versi sudah berubah atau daftar berbeda padahal Anda tidak mengeditnya, muat ulang halaman dan periksa estimasi terbaru sebelum melanjutkan.
-
-**Keterbatasan yang diketahui:** catatan dan waktu keputusan versi aktif belum tampil di dialog. Konfirmasikan alasan revisi dengan pelanggan bila diperlukan.
 
 **Kirim ulang tautan** mengganti tautan lama sebelum hasil pengiriman diketahui. Jika pengiriman gagal, pelanggan tidak bisa memakai tautan lama. Periksa riwayat gateway jika hasilnya belum pasti; setelah kegagalan dipastikan, perbaiki konfigurasi atau nomor tujuan sebelum mengirim kembali.
 
