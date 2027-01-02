@@ -17,7 +17,7 @@ Order jasa murni tanpa riwayat ACC tetap dapat langsung diproses.
 Periksa log WHATSAPP: `accepted` berarti diterima gateway, bukan bukti diterima pelanggan.
 Jika `disabled` atau `failed`, gunakan tautan manual di notifikasi admin. Jika `unknown`
 atau `pending`, periksa riwayat gateway terlebih dahulu. Hanya HTTP 429 dicoba ulang
-otomatis satu kali. Pengiriman manual tidak dilacak oleh aplikasi.
+otomatis satu kali. Pengiriman manual tidak dilacak oleh aplikasi. Untuk [kirim ulang tautan ACC](#mengirim-ulang-tautan-acc), pilihan pengiriman manual muncul di dialog estimasi.
 
 ## 📋 Deskripsi Proyek
 
@@ -1078,7 +1078,25 @@ Jika draf berbeda dari estimasi aktif, **Simpan & Kerjakan** dinonaktifkan dan s
 - **Jika status ACC gagal dimuat**, pilih **Coba lagi**. Saat pertama dibuka, editor baru tersedia setelah pemuatan berhasil. Jika Anda sudah mengedit draf, mencoba lagi dalam dialog yang sama tidak menimpa perubahan tersebut.
 - **Jika versi berubah saat Anda mengedit**, periksa perbedaannya sebelum mengirim revisi. Menutup lalu membuka kembali dialog akan memuat ulang draf dan membuang edit yang belum dikirim.
 
-**Kirim ulang tautan** mengganti tautan lama sebelum hasil pengiriman diketahui. Jika pengiriman gagal, pelanggan tidak bisa memakai tautan lama. Periksa riwayat gateway jika hasilnya belum pasti; setelah kegagalan dipastikan, perbaiki konfigurasi atau nomor tujuan sebelum mengirim kembali.
+### Mengirim ulang tautan ACC
+
+Di **Pelayanan** atau **Kanban**, buka **Estimasi & Alokasi Fee**. Jika order masih menunggu persetujuan dan draf sesuai dengan estimasi tersimpan, pilih **Kirim ulang tautan**. Anda juga bisa mengirim ulang saat tautan terakhir sudah kedaluwarsa.
+
+Setiap tautan berlaku 24 jam sejak diterbitkan untuk versi estimasi yang sama. Kirim ulang tidak memperpanjang, mengaktifkan kembali, atau membatalkan tautan sebelumnya. Misalnya, jika tautan pertama terbit Senin pukul 09.00 dan tautan kedua pukul 15.00, batas jawaban masing-masing adalah Selasa pukul 09.00 dan 15.00. Setelah satu keputusan sah tersimpan, pelanggan tidak dapat menjawab lagi melalui tautan lain.
+
+- **Gateway menerima pesan:** ini bukan bukti pesan sampai atau pelanggan menyetujui estimasi.
+- **Gateway menolak atau pengiriman otomatis nonaktif:** setelah status ACC dimuat ulang, pilih **Kirim via WhatsApp** untuk mengirim tautan baru secara manual. Jika status gagal dimuat, pilih **Coba lagi**. Tautan manual tidak disimpan setelah dialog ditutup.
+- **Hasil belum pasti:** periksa riwayat gateway sebelum mencoba lagi agar pelanggan tidak menerima pesan ganda. Jika pengiriman dipastikan gagal dan tautan manual sudah tidak tersedia, kirim ulang dari dialog.
+- **Nomor salah:** jangan gunakan kirim ulang untuk mencabut akses. Perbaiki data order lalu pilih **Kirim Estimasi**. Perubahan order membatalkan akses lama. Versi pengganti dan pembatalan order juga menutup akses sebelumnya.
+
+### Verifikasi teknis dan rilis ACC
+
+1. Jalankan `npm test` untuk tes tanpa database.
+2. Untuk [tes integrasi ACC](tests/approval-resend.integration.mjs), gunakan PostgreSQL di `localhost` atau `127.0.0.1` dengan database kosong khusus berakhiran `_test`. Arahkan `DATABASE_URL` dan `ACC_TEST_DATABASE_URL` ke database tersebut. Periksa tujuan koneksi sebelum menjalankan `npx prisma db push`, lalu jalankan `npm run test:approval`. Tes memakai data sintetis dan gateway tiruan.
+3. Untuk menguji migrasi, gunakan database uji terpisah dengan skema sebelum migrasi riwayat token dan satu estimasi aktif. Buka formulir, terapkan migrasi, lalu kirim ulang. Pastikan formulir awal masih bisa dijawab sebelum tenggatnya dan tautan baru tidak menerima keputusan kedua.
+4. Jalankan [skenario dialog kirim ulang](tests/process-order-session.md#kirim-ulang-tautan-acc) di Pelayanan dan Kanban.
+
+Saat rilis, hentikan sementara kirim ulang di semua instance, terapkan [migrasi riwayat token](prisma/migrations/20270102000000_preserve_approval_tokens/migration.sql), lalu gunakan versi aplikasi yang dapat membaca dan mencabut token arsip di semua instance sebelum mengaktifkan kembali kirim ulang. Uji tautan sebelum dan sesudah kirim ulang di lingkungan uji. Jika perlu pemulihan, hentikan kirim ulang dan pertahankan pembaca serta pencabutan yang kompatibel sampai seluruh tautan arsip kedaluwarsa. Migrasi tidak dapat memulihkan hash yang sudah tertimpa sebelumnya.
 
 ## 📄 Lisensi
 

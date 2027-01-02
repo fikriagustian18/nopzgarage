@@ -90,10 +90,35 @@ export function ProcessOrderDialog({
     setSummaryState("loading");
     setRefresh((previous) => previous + 1);
   }
-  const [deliveryInfo, setDeliveryInfo] = useState("");
+  const [delivery, setDelivery] = useState<{
+    version: number;
+    notice: Awaited<ReturnType<typeof resendOrderApproval>>;
+  } | null>(null);
+  const deliveryRequest = useRef(0);
+
+  async function handleResend(version: number) {
+    const request = ++deliveryRequest.current;
+    setDelivery(null);
+    setLoading(true);
+    let notice;
+    try {
+      notice = await resendOrderApproval(order.id, version);
+    } catch {
+      notice = { info: "Pengiriman belum dapat dipastikan. Periksa gateway sebelum mencoba lagi." };
+    }
+    if (sessionActive.current && request === deliveryRequest.current) {
+      setDelivery({ version, notice });
+      refreshApproval();
+      setLoading(false);
+    }
+  }
   const [draftItems, setItems] = useState<OrderItem[] | null>(null);
   const items = draftItems ?? [];
   const applySummary = useEffectEvent((result: typeof approval) => {
+    if (delivery && (!result || result.version !== delivery.version ||
+        (delivery.notice.attempt !== undefined && delivery.notice.attempt !== result.deliveryAttempt))) {
+      setDelivery(null);
+    }
     // Only the first successful load seeds the editor. An empty draft is an edit.
     if (draftItems === null) {
       setItems(initialEstimateDraft(order.items, result));
@@ -426,20 +451,16 @@ export function ProcessOrderDialog({
             <p>{{ PENDING: "Menunggu keputusan", APPROVED: "Disetujui", PARTIALLY_APPROVED: "Disetujui sebagian", REJECTED: "Ditolak", REVISION_REQUESTED: "Minta revisi", EXPIRED: "Kedaluwarsa" }[approval.status]}</p>
             <ApprovalDecision approval={approval} />
             {approval.items.map(item => <p key={item.lineId}>{item.name} × {item.qty}{item.selected ? " — Disetujui" : ""}</p>)}
-            {!draftError && (approval.status === "PENDING" || approval.status === "EXPIRED") &&
-              <Button type="button" variant="outline" disabled={loading} onClick={async () => {
-                setLoading(true);
-                try {
-                  const result = await resendOrderApproval(order.id, approval.version);
-                  setDeliveryInfo(result.info);
-                } catch {
-                  setDeliveryInfo("Pengiriman belum dapat dipastikan. Periksa status sebelum mencoba lagi.");
-                } finally {
-                  refreshApproval();
-                  setLoading(false);
-                }
-              }}>Kirim ulang tautan</Button>}
-            {deliveryInfo && <p role="status">{deliveryInfo}</p>}
+            {!draftError && approval.canResend && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => handleResend(approval.version)}
+              >
+                Kirim ulang tautan
+              </Button>
+            )}
             {approval.history.length > 0 && <details>
               <summary>Riwayat estimasi</summary>
               {approval.history.map(entry => <p key={entry.version}>
@@ -450,6 +471,17 @@ export function ProcessOrderDialog({
               </p>)}
             </details>}
           </section>}
+
+          {delivery && (
+            <p role="status" className="text-sm">
+              <CustomerNoticeResult
+                notice={summaryState === "ready" && approval?.canResend &&
+                  approval.status === "PENDING" && !draftError
+                  ? delivery.notice
+                  : { info: delivery.notice.info }}
+              />
+            </p>
+          )}
 
           {draftItems !== null && <div className="grid md:grid-cols-2 gap-8 py-4">
             {/* LEFT COLUMN: Customer Items */}

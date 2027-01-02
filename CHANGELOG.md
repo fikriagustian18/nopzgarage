@@ -20,10 +20,6 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 * Dashboard memuat data pendapatan 30 hari sekali agar pergantian periode tidak membutuhkan permintaan server tambahan. `getDashboardStats()` tetap memakai default 7 hari untuk pemanggil lain.
 * Agregasi pendapatan harian menggunakan satu kali pemindaian order. State statistik dashboard menggunakan interface `DashboardStats` dan data grafik tidak lagi disalin melalui pemetaan yang tidak diperlukan.
 
-### Known Issues
-
-* **ACC-04 (sedang):** Pengiriman ulang menonaktifkan tautan lama meskipun pengiriman tautan baru gagal.
-
 ### Security
 
 * Server menolak perubahan internal oleh Owner. Unggah dibatasi untuk Admin, pencatatan log dilakukan di server, dan pembacaan jabatan kosong tidak lagi menulis data bawaan.
@@ -31,6 +27,7 @@ Format dokumen ini mengacu pada [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- **ACC-04:** [Kirim ulang tautan ACC](README.md#mengirim-ulang-tautan-acc) mempertahankan tenggat setiap tautan untuk versi estimasi yang sama. Pelanggan dapat menjawab dari tautan mana pun yang masih berlaku. Hanya keputusan pertama yang sah yang disimpan.
 - **ACC-03:** Respons sukses dari **Kirim Estimasi** atau **Simpan & Kerjakan** tetap memperbarui daftar order tanpa menutup dialog yang dibuka setelahnya, termasuk untuk order yang sama.
 - **ACC-03:** Saat dialog dibuka di Pelayanan atau Kanban, [draf estimasi](README.md#revisi-item-setelah-acc) dan ringkasan ACC aktif kini memakai versi yang sama, meskipun daftar order belum diperbarui. Penyegaran status dalam dialog tidak menimpa edit admin.
 - **ACC-02:** Admin dapat [membaca catatan dan waktu keputusan versi aktif](README.md#membaca-keputusan-pelanggan) di Pelayanan dan Kanban tanpa membuat estimasi baru. Waktu ditampilkan dalam WIB. Keputusan sebelum perubahan order diberi label khusus.

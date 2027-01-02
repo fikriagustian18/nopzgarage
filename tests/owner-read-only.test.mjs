@@ -1,45 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import path from "node:path";
 import { test } from "node:test";
-import vm from "node:vm";
 import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import ts from "typescript";
-
-// Exercise the real action entry points without a database or external services.
-function loadModule(file, mocks = {}, cache = new Map()) {
-  const filename = path.resolve(import.meta.dirname, "..", file);
-  if (cache.has(filename)) {
-    return cache.get(filename).exports;
-  }
-  const loaded = { exports: {} };
-  cache.set(filename, loaded);
-  const localRequire = createRequire(filename);
-  const source = ts.transpileModule(readFileSync(filename, "utf8"), {
-    fileName: filename,
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
-  }).outputText;
-  const run = vm.runInThisContext(`(function (require, module, exports) { ${source}\n})`, { filename });
-  run((id) => {
-    if (id === "server-only") {
-      return {};
-    }
-    if (Object.hasOwn(mocks, id)) {
-      return mocks[id];
-    }
-    if (id.startsWith("@/")) {
-      return loadModule(id.slice(2) + ".ts", mocks, cache);
-    }
-    if (id.startsWith(".")) {
-      const relative = id.endsWith(".ts") ? id : id + ".ts";
-      return loadModule(path.resolve(path.dirname(filename), relative), mocks, cache);
-    }
-    return localRequire(id);
-  }, loaded, loaded.exports);
-  return loaded.exports;
-}
+import { loadModule } from "./loadModule.mjs";
 
 test("ACC details show only saved values, escaped text and Jakarta time", () => {
   const { ApprovalDecision } = loadModule("components/dialogs/ApprovalDecision.tsx");
@@ -80,7 +43,7 @@ test("admin reads the active ACC decision separately from history", async () => 
       findUnique({ where, select }) {
         assert.equal(where.orderId_version.orderId, "test");
         const row = rows.find((entry) => entry.version === where.orderId_version.version);
-        return row ? project(row, select) : null;
+        return row ? project({ ...row, order }, select) : null;
       },
       findMany({ where, select }) {
         return rows.filter((row) => row.version < where.version.lt).map((row) => project(row, select));
@@ -107,6 +70,10 @@ test("admin reads the active ACC decision separately from history", async () => 
   order.activeApprovalVersion = 2;
   const expired = await read();
   assert.equal(expired.status, "EXPIRED");
+  assert.equal(expired.canResend, true);
+  order.status = "CANCELLED";
+  assert.equal((await read()).canResend, false);
+  order.status = "ESTIMATED";
   assert.equal(expired.customerNote, null);
   assert.equal(expired.decidedAt, null);
   assert.equal(expired.history[0].customerNote, first.customerNote);

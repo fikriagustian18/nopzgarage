@@ -7,6 +7,7 @@
     "build": "prisma generate && next build",
     "typecheck": "tsc --noEmit",
     "test": "node --test --experimental-strip-types tests/business-rules.test.ts lib/customerNotice.test.ts lib/queue.test.ts tests/owner-read-only.test.mjs tests/approval-selection.test.ts",
+    "test:approval": "node --test tests/approval-resend.integration.mjs",
     "audit:data": "node --experimental-strip-types scripts/auditImplementationPlan.ts",
     "start": "next start",
     "lint": "eslint",

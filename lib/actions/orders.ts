@@ -8,7 +8,7 @@ import { lockQueue, readCapacity } from '@/lib/queueServer';
 import { z } from "zod";
 import type { Prisma } from '@prisma/client';
 import { priceOrder, readServices, VEHICLES } from '@/lib/catalog';
-import { bookingDate, estimateItems } from "@/lib/customerNotice";
+import { bookingDate, estimateItems, mobileNumber } from "@/lib/customerNotice";
 import { notifyCustomer } from "@/lib/notifyCustomer";
 import { approvalHash, approvalLines, lockApprovalOrder, newApprovalToken } from "@/lib/orderApproval";
 import { revalidatePath } from "next/cache";
@@ -152,7 +152,7 @@ export async function getOrderApprovalSummary(orderId: string) {
   if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
     throw new Error("Akses ditolak.");
   }
-  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { activeApprovalVersion: true, status: true } });
+  const order = await prisma.order.findUnique({ where: { id: orderId }, select: { activeApprovalVersion: true } });
   if (!order) throw new Error("Order tidak ditemukan.");
   const version = order.activeApprovalVersion;
   if (version === null) return null;
@@ -163,21 +163,27 @@ export async function getOrderApprovalSummary(orderId: string) {
       selectedIds: true,
       items: true,
       expiresAt: true,
+      deliveryAttempt: true,
+      order: { select: { status: true, activeApprovalVersion: true } },
       customerNote: true,
       decidedAt: true,
     },
   });
-  if (!approval) throw new Error("Estimasi aktif tidak ditemukan.");
+  if (!approval || approval.order.activeApprovalVersion !== version) {
+    throw new Error("Estimasi aktif tidak ditemukan.");
+  }
   const history = await prisma.orderApproval.findMany({
     where: { orderId, version: { lt: version } },
     orderBy: { version: "desc" },
     select: { version: true, status: true, decidedAt: true, customerNote: true },
     take: 20,
   });
-  const invalidated = order.status === "PENDING";
+  const invalidated = approval.order.status === "PENDING";
   return {
     version,
     invalidated,
+    canResend: approval.order.status === "ESTIMATED" && approval.status === "PENDING",
+    deliveryAttempt: approval.deliveryAttempt,
     customerNote: approval.customerNote,
     decidedAt: approval.decidedAt,
     status: invalidated
@@ -193,27 +199,63 @@ export async function getOrderApprovalSummary(orderId: string) {
   };
 }
 
-export async function resendOrderApproval(orderId: string, version: number) {
+/** Issue a new link for the saved estimate without extending earlier links. */
+export async function resendOrderApproval(orderId: string, version: number): Promise<{
+  info: string;
+  link?: string;
+  attempt?: number;
+}> {
   const session = await auth();
   if (!session || !canWrite(session.user?.role, ["OWNER", "ADMIN"])) {
     return { info: "Akses ditolak." };
   }
-  if (!process.env.ORDER_APPROVAL_ORIGIN?.trim()) return { info: "Alamat tautan ACC belum dikonfigurasi." };
-  const token = newApprovalToken();
-  const result = await prisma.$transaction(async tx => {
+  if (typeof orderId !== "string" || !orderId.trim() || !Number.isSafeInteger(version) || version < 1) {
+    return { info: "Periksa order dan versi estimasi." };
+  }
+  const origin = process.env.ORDER_APPROVAL_ORIGIN?.trim();
+  if (!origin) {
+    return { info: "Alamat tautan ACC belum dikonfigurasi." };
+  }
+  const url = URL.canParse(origin) ? new URL(origin) : null;
+  if (!url || !["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash) {
+    return { info: "Periksa konfigurasi alamat tautan ACC." };
+  }
+  const result = await prisma.$transaction(async (tx) => {
     await lockApprovalOrder(tx, orderId);
     const order = await tx.order.findUnique({ where: { id: orderId } });
     if (!order || order.status !== "ESTIMATED" || order.activeApprovalVersion !== version) return null;
     const approval = await tx.orderApproval.findUnique({ where: { orderId_version: { orderId, version } } });
     if (!approval || approval.status !== "PENDING") return null;
-    const updated = await tx.orderApproval.update({ where: { id: approval.id }, data: {
-      tokenHash: approvalHash(token), deliveryAttempt: { increment: 1 },
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    } });
-    return { order, attempt: updated.deliveryAttempt };
+    if (!mobileNumber(order.custPhone)) {
+      return { info: "Perbaiki nomor WhatsApp pelanggan, lalu pilih Kirim Estimasi." };
+    }
+    const now = new Date();
+    const token = newApprovalToken();
+    const updated = await tx.orderApproval.update({
+      where: { id: approval.id },
+      data: {
+        previousTokens: {
+          deleteMany: { expiresAt: { lte: now } },
+          create: approval.expiresAt > now
+            ? { tokenHash: approval.tokenHash, expiresAt: approval.expiresAt }
+            : undefined,
+        },
+        tokenHash: approvalHash(token),
+        deliveryAttempt: { increment: 1 },
+        expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+      },
+      select: { deliveryAttempt: true },
+    });
+    return { order, token, attempt: updated.deliveryAttempt };
   });
   if (!result) return { info: "Estimasi sudah berubah atau sudah dijawab." };
-  return notifyCustomer(result.order, { token, version, attempt: result.attempt });
+  if (result.info !== undefined) {
+    return { info: result.info };
+  }
+  const { order, token, attempt } = result;
+  const notice = await notifyCustomer(order, { token, version, attempt });
+  return { ...notice, attempt };
 }
 
 // ==================== Process Order (Estimation & Assignment) ====================
@@ -963,7 +1005,11 @@ export async function updateOrder(orderId: string, data: Partial<CreateOrderInpu
         }
         await tx.orderApproval.update({
           where: { orderId_version: { orderId, version } },
-          data: { tokenHash: approvalHash(newApprovalToken()), expiresAt: new Date() },
+          data: {
+            tokenHash: approvalHash(newApprovalToken()),
+            expiresAt: new Date(),
+            previousTokens: { deleteMany: {} },
+          },
         });
       }
       return tx.order.update({

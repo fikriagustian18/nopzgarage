@@ -89,9 +89,19 @@ model OrderApproval {
   customerNote    String?
   issuedBy        String
   deliveryAttempt Int                 @default(1)
+  previousTokens  OrderApprovalToken[]
   createdAt       DateTime            @default(now())
 
   @@unique([orderId, version])
+}
+
+model OrderApprovalToken {
+  tokenHash  String        @id
+  approvalId String
+  approval   OrderApproval @relation(fields: [approvalId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+
+  @@index([approvalId, expiresAt])
 }
 
 enum OrderApprovalStatus {

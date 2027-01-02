@@ -1,5 +1,11 @@
 import { notFound, redirect } from "next/navigation";
-import { approvalHash, approvalLines, lockApprovalOrder } from "@/lib/orderApproval";
+import {
+  approvalHash,
+  approvalLines,
+  canAnswerApproval,
+  findApprovalByHash,
+  lockApprovalOrder,
+} from "@/lib/orderApproval";
 import { prisma } from "@/lib/prisma";
 import { canApproveSelection } from "@/lib/approvalSelection";
 import { ApprovalChoices } from "./ApprovalChoices";
@@ -15,14 +21,14 @@ async function submitDecision(token: string, form: FormData) {
   const ids = form.getAll("line");
   const note = form.get("note");
   const success = await prisma.$transaction(async tx => {
-    const candidate = await tx.orderApproval.findUnique({ where: { tokenHash } });
+    const candidate = await findApprovalByHash(tx, tokenHash);
     if (!candidate) return false;
     await lockApprovalOrder(tx, candidate.orderId);
-    const approval = await tx.orderApproval.findUnique({ where: { tokenHash }, include: {
-      order: { select: { status: true, activeApprovalVersion: true } },
-    } });
-    if (!approval || approval.status !== "PENDING" || approval.expiresAt <= new Date() ||
-        approval.order.status !== "ESTIMATED" || approval.order.activeApprovalVersion !== approval.version) return false;
+    const approval = await findApprovalByHash(tx, tokenHash);
+    if (!approval || approval.id !== candidate.id || approval.orderId !== candidate.orderId ||
+        !canAnswerApproval(approval)) {
+      return false;
+    }
     const lines = approvalLines(approval.items);
     if (ids.some(id => !lines.some(line => line.lineId === id)) || new Set(ids).size !== ids.length) return false;
     const selected = action === "approve" ? lines.filter(line => ids.includes(line.lineId)) : [];
@@ -46,14 +52,11 @@ export default async function ApprovalPage({ params, searchParams }: {
 }) {
   const { token } = await params;
   if (!/^[\w-]{43}$/.test(token)) notFound();
-  const approval = await prisma.orderApproval.findUnique({
-    where: { tokenHash: approvalHash(token) },
-    include: { order: { select: { status: true, activeApprovalVersion: true } } },
-  });
+  const approval = await findApprovalByHash(prisma, approvalHash(token));
   if (!approval || approval.order.status === "CANCELLED" ||
       approval.order.activeApprovalVersion !== approval.version) notFound();
   const currency = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR" });
-  const pending = approval.status === "PENDING" && approval.expiresAt > new Date() && approval.order.status === "ESTIMATED";
+  const pending = canAnswerApproval(approval);
   return <main className="mx-auto max-w-xl space-y-5 p-6">
     <h1 className="text-2xl font-bold">Persetujuan estimasi servis</h1>
     {pending ? <form action={submitDecision.bind(null, token)} className="space-y-4">
